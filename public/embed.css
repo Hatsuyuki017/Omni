@@ -1,0 +1,18 @@
+/* Use the projects' compact navigation above the sheet inside Omni. */
+.shell { grid-template-columns: minmax(0,1fr); grid-template-rows: auto minmax(0,1fr); }
+.spine { flex-direction: row; align-items: center; border: 0; border-bottom: 1px solid var(--rule-firm); padding:0; overflow: auto; }
+.spine__mark, .spine__motif, .spine__meter, .palette-only .spine { display: none; }
+.palette-only .shell { grid-template-rows: minmax(0, 1fr); }
+.nav { flex-direction: row; border:0; flex-shrink:0; }
+.nav__item, .nav__item.is-on { padding: 10px 14px; gap:7px; border:0; border-right: 1px solid var(--rule); white-space:nowrap; }
+.nav__item::before { inset:auto 0 0; width:auto; height:2px; transform:scaleX(0); }
+.nav__item.is-on::before { transform:scaleX(1); }
+.nav__idx { width:auto; }
+.nav__badge:empty { display:none; }
+.spine__foot { flex-shrink:0; padding:0 18px; margin-left:auto; }
+@media (max-width:860px) {
+  .spine { display:block; }
+  .nav { overflow:auto; }
+  .spine__foot { padding:6px 15px 8px; border-top:1px solid var(--rule); }
+  .shell { height:auto; }
+}

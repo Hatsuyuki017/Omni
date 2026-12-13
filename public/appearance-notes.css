@@ -1,0 +1,24 @@
+/* The static conference pages only ship a light paper treatment. Keep their
+   diagrams on white, but derive paper, captions and labels from the ink. */
+@media screen {
+  html[data-paper="dark"] {
+    --paper: color-mix(in srgb, white 3%, var(--p-bg));
+    --sheet: color-mix(in srgb, white 7%, var(--p-bg));
+    --pale: color-mix(in srgb, white 13%, var(--p-bg));
+    --ink-70: color-mix(in srgb, var(--p-ink) 76%, var(--sheet));
+    --ink-52: color-mix(in srgb, var(--p-ink) 66%, var(--sheet));
+  }
+  .tex {
+    background: var(--tex, none);
+    background-size: var(--tex-size, auto);
+    background-position: var(--tex-pos, 0 0);
+    mask-image: var(--tex-mask, none);
+    mask-size: var(--tex-mask-size, auto);
+  }
+  html[data-paper="dark"] :is(.tag.law, .tag.enf, .pill.easy, .fillme) { background: var(--pale); }
+  html[data-paper="dark"] :is(.chart-fig, .hero-photo.diagram) figcaption { color: #363636; }
+  html[data-palette] .takeaway::before,
+  html[data-palette] .takeaway sup.cites a { color: var(--p-bg); }
+  html[data-palette] svg.chart text { font-family: var(--mono); }
+  html[data-palette] svg.chart text.serif { font-family: var(--body); }
+}

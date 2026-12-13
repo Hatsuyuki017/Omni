@@ -1,0 +1,22 @@
+/* Inherit Quiz Ledger's panels, controls and .notes__view typesetting. */
+.blog .blog-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding: 11px 8px;
+  border-bottom: 1px solid var(--rule-soft);
+  overflow-wrap: anywhere;
+}
+.blog .blog-item:hover { background: var(--surface-2); }
+.blog time { white-space: nowrap; }
+.blog .panel__title { overflow-wrap: anywhere; }
+.blog textarea { margin: 12px 0; }
+.blog [data-preview-area] { margin-top: 20px; }
+.blog article .notes__view {
+  max-width: 76ch;
+  padding: 0;
+  border: 0;
+  font-size: 1rem;
+  line-height: 1.8;
+}

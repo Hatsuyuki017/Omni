@@ -1,0 +1,78 @@
+# Omni
+
+Omni 把 Junzhou Shang 的个人主页、学习日历、刷题平台、Blog 和会议记录放在同一组选项卡里。界面直接使用 Quiz Ledger 的样式、字体排版、配色库和交互。
+
+## 启动
+
+在项目根目录运行以下命令。网站只需要 Python 3.9 或更高版本的标准库。
+
+```sh
+./start.sh
+```
+
+Mac 上会自动打开 [Omni 总览](http://127.0.0.1:4173/)。本机服务只监听 127.0.0.1，按 Control-C 可以停止。启动时加 `--no-open` 可取消自动打开。建议使用 127.0.0.1:4173，以便 Microsoft 授权返回同一浏览器会话。不同浏览器可通过登录同一个本机账户读取已保存的数据。
+
+第一次在新电脑上使用时，三个公开项目已经包含在 `public/apps/`。如果还需要本机的私有会议记录，使用有 NeurIPS26 读取权限的 GitHub CLI 执行一次以下命令。
+
+```sh
+python3 tools/sync.py --notes
+```
+
+### 桌面小组件
+
+这台 Mac 已构建 `macos/build/Omni Today.app`，可直接双击。换电脑或移动项目文件夹后，在安装了 Xcode 或 Command Line Tools 的 Mac 上重新构建。
+
+```sh
+./macos/build.sh --run
+```
+
+小组件采用 Study Ledger 的桌面面板方式，通过菜单栏日历图标管理。拖动日期可以移动位置，点图钉可以切换桌面和置顶。面板会显示今日计划数、时长、时间线、正在进行和下一项。点击「新建」或「打开日历」时，如本地网站未运行，面板会自动启动它。详见 [macOS 说明](macos/README.md)。
+
+## 使用
+
+| 选项卡 | 内容 |
+| --- | --- |
+| [总览](http://127.0.0.1:4173/#/overview) | 由上至下依次为日程、重要邮件、学习记录和刷题。选日期编辑计划，点击邮件标题打开 Outlook 中的原信。 |
+| [个人主页](http://127.0.0.1:4173/#/profile) | [Homepage](https://github.com/Hatsuyuki017/Homepage) 的双语学术主页及原有配色、字体和研究内容。 |
+| [日历](http://127.0.0.1:4173/#/calendar) | [Stylish-Calendar](https://github.com/Hatsuyuki017/Stylish-Calendar) 的日、周、月视图、热力图、统计、分类、配色与设置。 |
+| [刷题平台](http://127.0.0.1:4173/#/quiz) | [Quizzz](https://github.com/Hatsuyuki017/Quizzz) 题库、公式和图形、练习、笔记、错题集、统计、记录及备份。 |
+| [Blog](http://127.0.0.1:4173/#/learning/blog) | 「学习记录与反思」下的 Markdown 写作与公式预览。草稿自动保存，可以导出单篇 Markdown 或备份全部文章与草稿。 |
+| [会议记录](http://127.0.0.1:4173/#/learning/conference) | 「学习记录与反思」下的 [NeurIPS 2026](https://github.com/Hatsuyuki017/NeurIPS26)，从本机私有副本的目录页读取笔记与中英文入口，包含参会手册。 |
+| [配色](http://127.0.0.1:4173/#/palette) 与 [字体](http://127.0.0.1:4173/#/fonts) | 保留 Quizzz 的 241 套配色和预览，简体中文和 English 各有四套字体组合。主页、日历、题库、Blog、会议笔记和手册均跟随 Omni，同一账户的其他窗口也会更新。 |
+| [账户](http://127.0.0.1:4173/#/account) | 设置密码、登录、退出、添加本机成员，配置或断开个人 Outlook。 |
+
+手机上横向滑动选项卡。网页字体按所选方案从 Google Fonts 加载，离线时使用本机候选字体。KaTeX、题库和题图随站点提供。
+
+## 本机账户与邮件
+
+1. 首次启动使用本机所有者 `jzshang`，没有预设密码。设置密码前，能访问此 Mac 回环地址的用户可以进入本机页面、读取日历和会议记录、设置首个密码。请在受信环境下完成首次设置。邮件接口和添加成员功能在此期间关闭。
+2. 在[账户](http://127.0.0.1:4173/#/account)为所有者设置至少 12 个字符的密码。设置成功后自动回到总览。若已导入首批个人摘要，登录后可直接查看。账号没有远程密码找回服务，请使用密码管理器妥善保管。
+3. 需要持续同步时，按 [Outlook 连接说明](docs/Outlook.md) 注册 Microsoft 公共客户端，在账户页填写应用程序 ID，按提示授权。Omni 用 Microsoft Graph 的委托读取权限筛选收件箱。总览可见时，服务约每 15 分钟更新一次，也能手动刷新。本机快照不自动更新，成功连接后由实时摘要替换。
+4. 所有者可以创建成员。每位成员有独立的练习、笔记、日历、外观和邮箱。只有所有者可读取私有会议归档并更新桌面小组件。退出网页不会隐藏 Mac 桌面的所有者日程。
+
+## 数据与迁移
+
+- 本机日历与原 Study Ledger 应用共用 `~/Library/Application Support/Study Ledger/ledger.json`。首次保存才会创建文件。Omni 会检查写入版本并原子替换，组件只读。遇到并发修改提示，先导出正在编辑的记录，再刷新核对。避免同时在旧桌面应用和网页编辑。
+- 以前用 GitHub Pages 或其他地址的日历时，请在原站「设置」中导出 JSON，再到 Omni 的日历「设置」中导入。刷题进度可通过两边的「备份与设置」迁移。导入前先备份目标站已有的记录。
+- `~/Library/Application Support/Omni/omni.sqlite3` 包含账户、会话、外观、练习和 Blog。第一次使用时，所有者浏览器里已有的 Quizzz 和 Blog 数据按键迁入数据库。已有数据库记录优先。原版手册中的勾选仍由本机浏览器保存。旧浏览器或其他站点的数据请使用导出和导入功能迁移。
+- 所有者的外观写入 `~/Library/Application Support/Study Ledger/omni-appearance.json`。小组件每 1.5 秒检查一次，找不到对应字体时使用本机候选字体。切换外观不会写入原日历。成员账簿位于 `~/Library/Application Support/Omni/<成员 ID>/ledger.json`。
+- 邮件摘要及授权文件保存在本机 `Omni/mail/`，不在公开目录内。使用同一 macOS 用户权限运行的程序仍可读取数据。备份前请停止服务，并保护好包含个人信息的文件。
+- 私有会议项目留在 `.upstream/NeurIPS26/`，已排除出 Git 和公开文件目录。要使用纯静态托管，只提供 `public/`。纯静态站点仅作为预览，数据保存在浏览器，无账户、邮件和 Mac 同步功能，会议记录保留私有仓库链接。不要把项目根目录或本机日历接口公开到网络。
+
+### 数据库与 Cloudflare
+
+本机 SQLite 表定义在 [omni_db.py](omni_db.py)。`accounts` 保存用户名、随机盐和 PBKDF2-HMAC-SHA256 密码摘要，`sessions` 只存储随机会话标识的摘要和七天有效期，修改密码会使原会话失效。`documents` 按用户 ID 与键名存储版本化 JSON，练习和 Blog 按版本提交，冲突时应先备份再刷新。
+
+[Cloudflare 上线设计](docs/Cloudflare.md) 和 [D1 目标结构](docs/cloudflare-d1.sql) 给出了 Access 身份映射、Workers 路由、D1 和 R2 的数据分工、迁移与回滚方案。目前仅运行本机版，未配置公网域名或部署云端服务。
+
+## 维护与测试
+
+`tools/sync.py` 的 `REVISIONS` 固定四个来源版本。运行 `python3 tools/sync.py` 可从三个公开来源重新生成网页副本、集成改动和题量索引。升级时先更新对应的本机检出和版本号，核对集成改动后再运行。直接改动 `public/apps/` 中的副本可能在下次同步时被覆盖。Quizzz 的许可和字体许可随副本保留。
+
+```sh
+python3 -m unittest discover -s tests
+./macos/build.sh --test
+node --test --test-concurrency=1 tests/accounts.cjs tests/appearance.cjs tests/calendar.cjs tests/omni.cjs
+```
+
+浏览器测试需要 Node.js、Playwright 和 Google Chrome，使用临时账簿与独立浏览器环境。网页日常运行不依赖这些工具。

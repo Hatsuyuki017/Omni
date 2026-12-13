@@ -1,0 +1,13 @@
+.upstream/
+.DS_Store
+__pycache__/
+*.py[cod]
+macos/build/
+node_modules/
+.test-output/
+*.sqlite3*
+*.omni/
+.env
+.env.*
+.dev.vars
+.wrangler/
