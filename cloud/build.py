@@ -3,7 +3,6 @@ import argparse
 import gzip
 import re
 from pathlib import Path
-from shutil import copyfile
 
 SRC = Path(__file__).resolve().parent
 PUBLIC = SRC.parent / 'public'
@@ -34,7 +33,8 @@ def calendar():
 
 def build(dest):
     dest.mkdir(exist_ok=True, parents=True)
-    copyfile(SRC / 'service.mjs', dest / 'service.mjs')
+    modules = ['service.mjs', 'outlook.mjs', 'graph.mjs']
+    (dest / 'service.mjs').write_text('\n'.join(read(SRC / name) for name in modules), encoding='utf-8')
     (dest / 'calendar.html.gz').write_bytes(calendar())
     editor = read(PUBLIC / 'blog.js').replace('export function ', 'function ')
     web = read(SRC / 'workspace.js')
