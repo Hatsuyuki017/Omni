@@ -8,6 +8,8 @@ Omni 把 Junzhou Shang 的个人主页、学习日历、刷题平台、Blog 和�
 
 Omni 和 Quiz Ledger 使用同一套账号、UID、登录会话及同一个 SQLite 数据库。云端版在同一个站点提供总览、日历、学习随笔、会议笔记、公共和私有题库、投稿审核。已有 Quiz 用户可直接登录。云端不会自动读取本机私人资料。以下说明适用于保留桌面小组件和 Outlook 集成的本机版。
 
+[Omni 持续集成](https://github.com/Hatsuyuki017/Omni/actions) 会测试 `main` 的推送和合并请求。[Quiz 发布流程](https://github.com/Hatsuyuki017/Quiz/actions) 定时拉取主分支，在临时环境里完成构建、测试和云端发布。
+
 ## 本机启动
 
 在项目根目录运行以下命令。网站只需要 Python 3.9 或更高版本的标准库。

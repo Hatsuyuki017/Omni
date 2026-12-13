@@ -1,0 +1,43 @@
+name: Omni CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: omni-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check local app with temporary databases
+        run: |
+          python3 -B -m unittest discover -s tests -p 'test_*.py'
+          node --check public/account.js
+          node --check public/blog.js
+      - uses: actions/checkout@v6
+        with:
+          repository: Hatsuyuki017/Quiz
+          ref: hatsuyuki-backend
+          persist-credentials: false
+          path: quiz
+      - name: Build workspace and verify compatibility with Quiz
+        run: |
+          python3 cloud/build.py quiz/server/omni
+          cp cloud/omni.test.mjs quiz/tests/omni.test.mjs
+          cd quiz
+          node --test tests/omni.test.mjs
