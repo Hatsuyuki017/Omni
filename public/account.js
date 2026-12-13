@@ -55,6 +55,8 @@ function handle(id, action) {
   };
 }
 
+const cloudEntry = () => `<a class="btn" href="https://hatsuyuki-backend.onrender.com/omni/#account" target="_blank" rel="noopener noreferrer">${t('使用 Quiz Ledger 账号进入云端 Omni','Open cloud Omni with Quiz Ledger')} ↗</a>`;
+
 export function login() {
   document.title = t('登录','Sign in') + ' · Omni';
   $('heading').hidden = true;
@@ -62,6 +64,7 @@ export function login() {
   document.body.classList.add('locked');
   $('view').innerHTML = `<form class="panel account-form" id="login">
     <header class="panel__head"><h1>Omni</h1><span class="panel__note">${t('本机账户','Local account')}</span></header>
+    ${cloudEntry()}
     ${username()}${input('password',t('密码','Password'),'password','current-password')}
     ${submit(t('登录','Sign in'))}</form>`;
   handle('login',async data => {
@@ -165,6 +168,7 @@ export function account(result) {
   heading(t('账户','Account'), user.username + ' · ' + (user.owner ? t('所有者','Owner') : t('成员','Member')),
     locked ? `<button class="btn" id="logout">${t('退出登录','Sign out')}</button>` : '');
   $('view').innerHTML = `<div class="pad stack account">
+    <div class="row">${cloudEntry()}<span class="panel__note">${t('本机记录不会自动上传。','Local records are not uploaded automatically.')}</span></div>
     ${result ? `<p role="status">${message(result)}</p>` : ''}
     ${locked ? `<section class="panel" id="mailbox"><h3 class="panel__title">Outlook</h3><p class="hint">${t('读取中…','Loading…')}</p></section>` : ''}
     <section class="panel">

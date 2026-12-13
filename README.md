@@ -2,7 +2,13 @@
 
 Omni 把 Junzhou Shang 的个人主页、学习日历、刷题平台、Blog 和会议记录放在同一组选项卡里。界面直接使用 Quiz Ledger 的样式、字体排版、配色库和交互。
 
-## 启动
+## 云端版
+
+[打开 Omni](https://hatsuyuki-backend.onrender.com/omni/) · [注册或使用 Quiz 账号登录](https://hatsuyuki-backend.onrender.com/omni/#account) · [共享数据库和部署说明](docs/Shared-Account.md)
+
+Omni 和 Quiz Ledger 使用同一套账号、UID、登录会话及同一个 SQLite 数据库。云端版在同一个站点提供总览、日历、学习随笔、会议笔记、公共和私有题库、投稿审核。已有 Quiz 用户可直接登录。云端不会自动读取本机私人资料。以下说明适用于保留桌面小组件和 Outlook 集成的本机版。
+
+## 本机启动
 
 在项目根目录运行以下命令。网站只需要 Python 3.9 或更高版本的标准库。
 
@@ -63,7 +69,7 @@ python3 tools/sync.py --notes
 
 本机 SQLite 表定义在 [omni_db.py](omni_db.py)。`accounts` 保存用户名、随机盐和 PBKDF2-HMAC-SHA256 密码摘要，`sessions` 只存储随机会话标识的摘要和七天有效期，修改密码会使原会话失效。`documents` 按用户 ID 与键名存储版本化 JSON，练习和 Blog 按版本提交，冲突时应先备份再刷新。
 
-[Cloudflare 上线设计](docs/Cloudflare.md) 和 [D1 目标结构](docs/cloudflare-d1.sql) 给出了 Access 身份映射、Workers 路由、D1 和 R2 的数据分工、迁移与回滚方案。目前仅运行本机版，未配置公网域名或部署云端服务。
+[Cloudflare 上线设计](docs/Cloudflare.md) 和 [D1 目标结构](docs/cloudflare-d1.sql) 给出了 Access 身份映射、Workers 路由、D1 和 R2 的数据分工、迁移与回滚方案。这是备用设计。当前云端服务使用 Quiz Ledger 所在的 Render 实例和 SQLite。
 
 ## 维护与测试
 

@@ -1,7 +1,6 @@
 // Blog uses the same Markdown renderer, KaTeX and paper styles as Quiz Ledger.
 // Drafts are separate so reopening a post never replaces its last saved text.
 const KEY = 'omni.blog.v1';
-const ROOT = '#/learning/blog';
 
 function parseBook(text) {
   const book = JSON.parse(text);
@@ -41,7 +40,9 @@ function download(name, content, type) {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 
-export function renderBlog(container, { lang = 'zh', id = '' }) {
+export function renderBlog(container, { lang = 'zh', id = '', adapter = null }) {
+  const storage = adapter || window.omniStorage || localStorage;
+  const ROOT = adapter?.root || '#/learning/blog';
   const t = (zh, en) => lang === 'en' ? en : zh;
   const h = window.QL.esc;
   const root = document.createElement('div');
@@ -56,7 +57,7 @@ export function renderBlog(container, { lang = 'zh', id = '' }) {
 
   let book, snapshot;
   try {
-    snapshot = (window.omniStorage || localStorage).getItem(KEY);
+    snapshot = storage.getItem(KEY);
     book = readBook(snapshot);
   } catch {
     root.innerHTML = `<p class="fb fb--bad" role="alert">${t('无法读取 Blog，请检查浏览器的网站存储权限和本地数据。', 'Could not read Blog. Check your browser storage permissions and local data.')}</p>`;
@@ -72,12 +73,12 @@ export function renderBlog(container, { lang = 'zh', id = '' }) {
 
   function write(next) {
     try {
-      if ((window.omniStorage || localStorage).getItem(KEY) !== snapshot) {
+      if (storage.getItem(KEY) !== snapshot) {
         notice(t('其他窗口已修改 Blog。请先复制未保存的文字，再刷新页面。', 'Blog changed in another window. Copy any unsaved text before refreshing.'), true);
         return false;
       }
       const raw = JSON.stringify(next);
-      (window.omniStorage || localStorage).setItem(KEY, raw);
+      storage.setItem(KEY, raw);
       snapshot = raw;
       book = next;
       return true;
@@ -117,7 +118,7 @@ export function renderBlog(container, { lang = 'zh', id = '' }) {
       </header>
       ${rows || `<div class="empty"><p>${t('还没有保存的文章。', 'No saved posts yet.')}</p></div>`}
       <footer class="qnav">
-        <span class="panel__note">${window.omniStorage ? t('文章和草稿保存在本机账户中。','Posts and drafts are stored in your local account.') : t('文章和草稿仅保存在当前浏览器中。', 'Posts and drafts are stored in this browser only.')}</span>
+        <span class="panel__note">${adapter ? h(adapter.note) : window.omniStorage ? t('文章和草稿保存在本机账户中。','Posts and drafts are stored in your local account.') : t('文章和草稿仅保存在当前浏览器中。', 'Posts and drafts are stored in this browser only.')}</span>
         <span class="spacer"></span>
         <button class="btn btn--sm" type="button" data-export ${posts.length || drafts.size ? '' : 'disabled'}>${t('导出备份', 'Export backup')}</button>
         <button class="btn btn--sm" type="button" data-import>${t('导入备份', 'Import backup')}</button>
@@ -218,7 +219,7 @@ export function renderBlog(container, { lang = 'zh', id = '' }) {
       const drafts = otherDrafts();
       const changed = title.value !== (post?.title || '') || body.value !== (post?.body || '');
       if (changed) drafts.push({ id, title: title.value, body: body.value });
-      if (write({ ...book, drafts })) notice(changed ? t('草稿已自动保存', 'Draft saved') : '');
+      if (write({ ...book, drafts })) notice(changed ? (adapter ? t('草稿已更新','Draft updated') : t('草稿已自动保存', 'Draft saved')) : '');
       clearTimeout(timer);
       timer = setTimeout(() => { if (form.isConnected) preview(); }, 120);
     };
@@ -242,7 +243,7 @@ export function renderBlog(container, { lang = 'zh', id = '' }) {
         body: body.value, updated: new Date().toISOString() };
       const posts = [saved, ...book.posts.filter(p => p.id !== id)];
       if (!write({ ...book, posts, drafts: otherDrafts() })) return;
-      if (post) renderBlog(container, { lang, id });
+      if (post) renderBlog(container, { lang, id, adapter });
       else location.hash = ROOT + '/' + saved.id;
     };
   }
