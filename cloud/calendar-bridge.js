@@ -23,13 +23,22 @@
     ready();
   });
   addEventListener('calendar-ready',()=>{
-    const {action,day,entry,colors}=initial;
-    if (colors) {
-      const apply=()=>Object.entries(colors).forEach(([k,v])=>{
-        if (/^--p-(bg|ink|[a-e])$/.test(k) && /^#[a-f0-9]{6}$/i.test(v)) document.documentElement.style.setProperty(k,v);
-      });
-      apply();
+    const {action,day,entry,colors,dark,fonts}=initial;
+    const html=document.documentElement;
+    // The seven raw tokens alone leave dark text surfaces in light mode.
+    if (dark===true) html.setAttribute('data-paper','dark');
+    else html.removeAttribute('data-paper');
+    html.style.colorScheme=dark===true?'dark':'light';
+    for (const [k,v] of Object.entries(colors||{})) {
+      if (/^--p-(bg|ink|[a-e])$/.test(k) && /^#[a-f0-9]{6}$/i.test(v)) html.style.setProperty(k,v);
     }
+    for (const [k,v] of Object.entries(fonts||{})) {
+      if (/^--(display|body|mono)$/.test(k) && v && CSS.supports('font-family',v)) html.style.setProperty(k,v);
+    }
+    // Both the calendar's palette link and the 5 shortcut use the host picker.
+    addEventListener('hashchange',()=>{
+      if (location.hash==='#/palette') send({type:'calendar-palette'});
+    });
     if (day && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day))) {
       App.goDay(day);
       if (action==='new') App.newEntry({day});
