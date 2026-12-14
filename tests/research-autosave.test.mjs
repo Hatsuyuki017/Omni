@@ -209,3 +209,30 @@ test('P1-03: drafts belong to one window; a save here never removes another wind
   R.clearDraft('note-autosave', undefined, 'omni.research.draft.u1.note-other');
   assert.equal(R.readDraft('note-autosave').key, 'omni.research.draft.u1.note-autosave');
 });
+
+test('P1-07: out of storage stops automatic retries, keeps the draft and retries on the next edit', async () => {
+  localStorage.clear(); window.omniUser = { id: 'u1' };
+  const s = server(entry());
+  const real = globalThis.fetch;
+  let full = true, puts = 0;
+  globalThis.fetch = async (url, init = {}) => {
+    if ((init.method || 'GET') === 'PUT') { puts++; if (full) return new Response('{"error":"quota"}', { status: 507, headers: { 'Content-Type': 'application/json' } }); }
+    return real(url, init);
+  };
+  const states = [];
+  const saver = R.autosaver(entry(), { delay: 5, retry: 5, onStatus: st => states.push(st) });
+  saver.update({ body: { text: 'big' } });
+  await saver.flush();
+  await wait(200);
+  assert.equal(puts, 1, 'no automatic retry after 507');
+  assert.equal(states.at(-1), 'quota');
+  assert.equal(JSON.parse(localStorage.getItem(draftKey)).body.text, 'big');
+  full = false;
+  saver.update({ body: { text: 'big, after cleaning up' } });
+  await saver.flush();
+  assert.equal(puts, 2);
+  assert.equal(s.item.body.text, 'big, after cleaning up');
+  assert.equal(states.at(-1), 'saved');
+  assert.equal(localStorage.getItem(draftKey), null);
+  globalThis.fetch = real;
+});

@@ -272,6 +272,8 @@ class PrivateResearch(Research):
     # The index may grow the 16 MiB database to 60%: the rest stays free for the user's own
     # items and history. Items beyond that are found by title until there is room again.
     INDEX_CEILING = int(DB_LIMIT * 0.6)
+    # History in the fixed-size database: at most 4 MiB per item and 6 MiB for the account.
+    HISTORY_ITEM_BYTES, HISTORY_TOTAL_BYTES = 4 * MIB, 6 * MIB
 
     def __init__(self, database):
         super().__init__(database)

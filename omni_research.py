@@ -37,6 +37,11 @@ KINDS = {
 # Short lists are returned with their bodies. Long documents are listed by metadata.
 INLINE = {"paper", "project", "attachment", "annotation", "template"}
 HISTORY_LIMIT = 40
+# Saves that belong to one notebook run carry the same body.saveRun. The version before the
+# run is kept in the history, the run's intermediate saves replace one another, and the
+# final save is the current version (P1-07: every output save of a long run used to add a
+# full revision, filling the cloud database).
+SAVE_RUN = re.compile(r"[A-Za-z0-9_-]{1,64}")
 MAX_FILE = 512 * 1024 * 1024
 # Resumable uploads: each PUT carries at most one chunk; unfinished uploads expire after a day.
 CHUNK_LIMIT = 4 * 1024 * 1024
@@ -407,12 +412,10 @@ class Research:
             if current and current["kind"] != kind:
                 raise Problem("kind_mismatch", 422)
             stamp = now()
-            if current and KINDS[kind][1] and current["body"] != raw:
+            if current and KINDS[kind][1] and current["body"] != raw and not self._same_run(current["body"], raw):
                 db.execute("INSERT OR REPLACE INTO research_revisions VALUES(?,?,?,?,?,?)",
                            (uid, item_id, version, current["title"], current["body"], current["updated_at"]))
-                db.execute("""DELETE FROM research_revisions WHERE user_id=? AND item_id=? AND version NOT IN
-                              (SELECT version FROM research_revisions WHERE user_id=? AND item_id=?
-                               ORDER BY version DESC LIMIT ?)""", (uid, item_id, uid, item_id, HISTORY_LIMIT))
+                self._trim_history(db, uid, item_id)
             db.execute("""INSERT INTO research_items(user_id,id,kind,parent_id,title,body,version,created_at,updated_at)
                           VALUES(?,?,?,?,?,?,?,?,?)
                           ON CONFLICT(user_id,id) DO UPDATE SET parent_id=excluded.parent_id, title=excluded.title,
@@ -421,6 +424,44 @@ class Research:
                        (uid, item_id, kind, parent, title, raw, version + 1, stamp, stamp))
             self._index(db, uid, item_id, kind, title, json.loads(raw), links)
         return {"id": item_id, "version": version + 1, "updated": stamp}
+
+    @staticmethod
+    def _same_run(old_raw, new_raw):
+        """Both versions are saves of the same notebook run (see SAVE_RUN)."""
+        if '"saveRun"' not in new_raw or '"saveRun"' not in old_raw:
+            return False
+        run = json.loads(new_raw).get("saveRun")
+        return isinstance(run, str) and bool(SAVE_RUN.fullmatch(run)) and json.loads(old_raw).get("saveRun") == run
+
+    # History is bounded by count and by bytes: per item (the newest revision is always kept,
+    # whatever its size) and, where the library has a fixed size, for the whole account.
+    HISTORY_ITEM_BYTES = 64 * 1024 * 1024
+    HISTORY_TOTAL_BYTES = None
+
+    def _trim_history(self, db, uid, item_id):
+        rows = db.execute("SELECT version, length(body) AS size FROM research_revisions WHERE user_id=? AND item_id=?"
+                          " ORDER BY version DESC", (uid, item_id)).fetchall()
+        total, drop = 0, []
+        for i, row in enumerate(rows):
+            total += row["size"]
+            if i and (i >= HISTORY_LIMIT or total > self.HISTORY_ITEM_BYTES):
+                drop.append(row["version"])
+        db.executemany("DELETE FROM research_revisions WHERE user_id=? AND item_id=? AND version=?",
+                       [(uid, item_id, v) for v in drop])
+        if self.HISTORY_TOTAL_BYTES is None:
+            return
+        # Oldest first across the account, never an item's newest revision.
+        total = db.execute("SELECT coalesce(sum(length(body)),0) FROM research_revisions WHERE user_id=?", (uid,)).fetchone()[0]
+        if total <= self.HISTORY_TOTAL_BYTES:
+            return
+        for row in db.execute("""SELECT r.item_id, r.version, length(r.body) AS size FROM research_revisions r
+                WHERE r.user_id=? AND r.version < (SELECT max(version) FROM research_revisions x
+                                                   WHERE x.user_id=r.user_id AND x.item_id=r.item_id)
+                ORDER BY r.saved_at, r.version""", (uid,)).fetchall():
+            if total <= self.HISTORY_TOTAL_BYTES:
+                break
+            db.execute("DELETE FROM research_revisions WHERE user_id=? AND item_id=? AND version=?", (uid, row["item_id"], row["version"]))
+            total -= row["size"]
 
     def _index(self, db, uid, item_id, kind, title, body, links):
         index_text(db, uid, item_id, kind, title, text_of(kind, title, body), self.INDEX_CEILING)

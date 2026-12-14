@@ -158,6 +158,7 @@ export function saveState(node, status) {
     offline: t('离线：草稿已存于本机，恢复连接后自动重试', 'Offline: draft kept here, retrying automatically'),
     error: t('保存失败，稍后自动重试', 'Save failed; retrying'), conflict: t('版本冲突：其他窗口已保存', 'Conflict: saved elsewhere'),
     restored: t('已恢复未保存的草稿', 'Unsaved draft restored'),
+    quota: t('空间不足，修改未保存（不会自动重试）。请清理空间或导出后再试', 'Out of storage: changes not saved (no automatic retry). Free some space or export, then try again'),
     signed_out: t('账号已退出或切换，修改仅暂存在本机', 'Signed out or switched account; changes kept only in this browser')
   };
   node.textContent = labels[status] || '';

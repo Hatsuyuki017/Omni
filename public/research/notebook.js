@@ -271,7 +271,14 @@ export async function notebookView(root, id, { paperId = null } = {}) {
     drawSave();
   } });
   // Every save sends the live notebook, so anything queued now includes the current outputs.
-  const update = fields => { submittedRev = outputsRev; saver.update(fields); };
+  // `run`: saves made for one run share it (body.saveRun), so the server keeps the version from
+  // before the run and lets the run's own saves replace one another. Every other save clears it.
+  const update = (fields, run = null) => {
+    submittedRev = outputsRev;
+    if (fields.body) fields = { ...fields, body: { ...fields.body, saveRun: run || undefined } };
+    saver.update(fields, { automatic: !!run });
+  };
+  let runId = null;
   if (restored) {
     update({ title: item.title, body: item.body });
     R.clearDraft(id, undefined, restored.key);  // now kept as this window's draft
@@ -297,6 +304,11 @@ export async function notebookView(root, id, { paperId = null } = {}) {
       <button class="btn btn--sm btn--ghost" data-act="full">${t('全屏', 'Full screen')}</button>
       <button class="btn btn--sm btn--danger" data-act="trash">${t('删除', 'Delete')}</button>
     </header>
+    <div class="rs-nb-quota fb fb--bad" hidden><p>${t('科研空间不足，这个 Notebook 的最新输出和修改没有保存到服务器，也不会自动重试。页面上的内容仍在，请先导出 .ipynb 保存到本机，再清理空间（删除旧输出、旧 Notebook 或未使用的文件）后重试。',
+      'Research storage is full: the latest outputs and edits of this notebook are not saved on the server and will not be retried automatically. They are still on this page: export the .ipynb first, free some space (old outputs, notebooks or unused files), then retry.')}</p>
+      <button class="btn btn--sm btn--solid" data-act="quota-export">${t('导出 .ipynb', 'Export .ipynb')}</button>
+      <button class="btn btn--sm" data-act="quota-clear">${t('清除输出', 'Clear outputs')}</button>
+      <button class="btn btn--sm" data-act="save-retry">${t('重试保存', 'Retry save')}</button></div>
     <div class="rs-conflict fb fb--ask" hidden><p>${t('这个 Notebook 已在其他窗口或设备中保存了新版本。本页的修改和输出尚未保存，也不会自动覆盖。', 'A newer version of this notebook was saved elsewhere. Your edits and outputs here are not saved and will not overwrite it automatically.')}</p>
       <button class="btn btn--sm" data-act="nb-copy">${t('另存为副本', 'Save mine as a copy')}</button>
       <button class="btn btn--sm" data-act="nb-theirs">${t('载入新版本', 'Load the newer version')}</button>
@@ -353,7 +365,8 @@ export async function notebookView(root, id, { paperId = null } = {}) {
     const saving = saverStatus === 'saving' || (saverStatus === 'saved' && saver.dirty);
     const failed = { offline: t('离线：输出和修改暂未保存，恢复连接后自动重试', 'Offline: outputs and edits not saved yet; retrying automatically'),
       error: t('保存失败，稍后自动重试', 'Save failed; retrying'), conflict: t('版本冲突：其他窗口已保存，输出未保存', 'Conflict: saved elsewhere; outputs not saved'),
-      signed_out: t('已退出登录：输出未保存', 'Signed out: outputs not saved') }[saverStatus];
+      signed_out: t('已退出登录：输出未保存', 'Signed out: outputs not saved'),
+      quota: t('空间不足：输出和修改未保存，不会自动重试。可先导出 .ipynb 保存到本机，清理空间后点「重试保存」。', 'Out of storage: outputs and edits are not saved and will not be retried automatically. Export the .ipynb to keep them, free some space, then choose Retry save.') }[saverStatus];
     let state, text;
     if (failed) { state = 'failed'; text = failed; }
     else if (runningNow && outputsPending) { state = saving ? 'outputs-saving' : 'outputs-dirty'; text = saving ? t('运行中 · 正在保存输出…', 'Running · saving outputs…') : t('运行中 · 输出尚未保存', 'Running · outputs not saved yet'); }
@@ -368,6 +381,8 @@ export async function notebookView(root, id, { paperId = null } = {}) {
     node.textContent = text;
     const banner = view.querySelector('.rs-conflict');
     if (banner) banner.hidden = saverStatus !== 'conflict';
+    const quota = view.querySelector('.rs-nb-quota');
+    if (quota) quota.hidden = saverStatus !== 'quota';
     node.dataset.state = state;
   }
 
@@ -387,8 +402,9 @@ export async function notebookView(root, id, { paperId = null } = {}) {
     clearTimeout(outputTimer);
     outputTimer = null;
     lastOutputSave = performance.now();
-    update({ body: { ...saver.current.body, notebook: nb } });
-    return saver.flush();
+    update({ body: { ...saver.current.body, notebook: nb } }, runId);
+    // Not saver.flush(): that would retry after an out-of-storage answer; this is not the user's request.
+    return saverStatus === 'quota' ? Promise.resolve() : saver.flush();
   }
 
   const persist = () => update({ body: { ...saver.current.body, notebook: nb } });
@@ -504,6 +520,7 @@ export async function notebookView(root, id, { paperId = null } = {}) {
     if (left) return false;
     let finish;
     const done = new Promise(resolve => { finish = resolve; });
+    if (!inflight.size) runId = 'run-' + Math.random().toString(36).slice(2, 12);
     inflight.add(done);
     try {
       const ok = await execute(cell);
@@ -683,8 +700,10 @@ export async function notebookView(root, id, { paperId = null } = {}) {
       if (act === 'add-code') addCell('code', nb.cells.indexOf(current) + 1);
       if (act === 'add-md') addCell('markdown', nb.cells.indexOf(current) + 1);
       if (act === 'clear') { for (const c of nb.cells) if (c.cell_type === 'code') { c.outputs = []; c.execution_count = null; } counter = 0; drawAll(); persist(); }
-      if (act === 'export') {
-        await saver.flush();
+      if (act === 'quota-clear') { for (const c of nb.cells) if (c.cell_type === 'code') { c.outputs = []; c.execution_count = null; } counter = 0; drawAll(); persist(); }
+      if (act === 'export' || act === 'quota-export') {
+        // Exporting is the safe way out when the server is full: never wait on a save then.
+        if (saverStatus !== 'quota') await saver.flush().catch(() => {});
         R.download(R.safeName(saver.current.title) + '.ipynb', serializeNotebook(nb, { id, links: saver.current.body.links,
           data: saver.current.body.data, environment: saver.current.body.environment }), 'application/x-ipynb+json');
       }
@@ -698,6 +717,7 @@ export async function notebookView(root, id, { paperId = null } = {}) {
         toast(t('已导入。导入的代码不会自动运行。', 'Imported. Imported code is not run automatically.'));
         location.hash = '#/research/notebook/' + created.id;
       }
+      if (act === 'save-retry') { saverStatus = 'saving'; drawSave(); update({}); await saver.flush(); }
       if (act === 'nb-copy') {
         const copy = await R.create('notebook', { title: saver.current.title + t('（我的修改）', ' (my changes)'),
           body: { ...saver.current.body, notebook: JSON.parse(JSON.stringify(nb)) } });

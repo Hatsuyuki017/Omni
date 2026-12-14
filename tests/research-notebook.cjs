@@ -266,3 +266,71 @@ test('outputs are capped with a visible marker, and the time limit stops a run b
   await page.locator('.rs-nb-head [data-save][data-state=saved]').waitFor();
   assert.deepEqual(errors, []);
 });
+
+// Round 2, P1-07: a long run shows a ~92 KiB figure every ~2 s. Its saves replace one another
+// (one save point per run), so history keeps the version before each run and the run's final
+// version, not one full copy per save. Out of storage: no retry loop, a clear notice, a safe export.
+const FIGURES = n => [
+  'import os, time',
+  `for i in range(${n}):`,
+  '    display(Image(os.urandom(69 * 1024)))',
+  '    print("figure", i, flush=True)',
+  '    t0 = time.time()',
+  '    while time.time() - t0 < 2.2:',
+  '        sum(k * k for k in range(2000))',
+  'print("done")'
+].join('\n');
+
+test('round 2 P1-07: long runs keep one save point per run; out of storage stops retrying and offers export', { timeout: 600000 }, async t => {
+  requirePyodide();
+  const { page, errors, url: base } = await fixture(t, false);
+  page.setDefaultTimeout(10000);
+  await signIn(page);
+  const id = await newNotebook(page, base);
+  const puts = [];
+  page.on('request', r => { if (r.method() === 'PUT' && r.url().includes('/api/research/items/' + id)) puts.push(Date.now()); });
+  await page.locator('.rs-cell--code textarea').first().fill(FIGURES(12));
+  await page.locator('.rs-nb-head [data-save][data-state=saved]').waitFor({ timeout: 10000 });
+  const before = (await api(page, `items/${id}/history`)).length;
+  await page.locator('[data-act=run]').click();
+  await page.locator('.rs-cell--code .rs-outputs', { hasText: 'done' }).waitFor({ timeout: 240000 });
+  await page.locator('.rs-nb-head [data-save][data-state=saved]').waitFor({ timeout: 15000 });
+  const runPuts = puts.length;
+  assert.ok(runPuts >= 6, `outputs were saved during the run (${runPuts} saves)`);
+  const cell = await storedCell(page, id);
+  assert.equal(cell.outputs.filter(o => o.output_type === 'display_data').length, 12);
+  const history = await api(page, `items/${id}/history`);
+  assert.equal(history.length, before + 1, 'one revision for the whole run: the version before it');
+  // A second run: the first run's final version and the new pre-run version are kept, nothing more.
+  await page.locator('[data-act=run]').click();
+  await page.locator('.rs-cell--code .rs-outputs', { hasText: 'done' }).waitFor({ timeout: 240000 });
+  await page.locator('.rs-nb-head [data-save][data-state=saved]').waitFor({ timeout: 15000 });
+  assert.equal((await api(page, `items/${id}/history`)).length, before + 2);
+  await page.reload();
+  // Random bytes are not a decodable PNG, so count the restored figures rather than wait for them to paint.
+  await page.waitForFunction(() => document.querySelectorAll('.rs-out--rich img').length === 12, null, { timeout: 20000 });
+
+  // Out of storage: the server answers 507. One attempt, a clear notice, no retry loop.
+  await page.route(`**/api/research/items/${id}`, route => route.request().method() === 'PUT'
+    ? route.fulfill({ status: 507, contentType: 'application/json', body: '{"error":"quota"}' }) : route.continue());
+  puts.length = 0;
+  await page.locator('.rs-cell--code textarea').first().fill(FIGURES(2));
+  await page.locator('[data-act=run]').click();
+  await page.locator('.rs-cell--code .rs-outputs', { hasText: 'done' }).waitFor({ timeout: 240000 });
+  await page.locator('.rs-nb-quota:not([hidden])').waitFor({ timeout: 15000 });
+  assert.equal(await page.locator('.rs-nb-head [data-save]').getAttribute('data-state'), 'failed');
+  const tried = puts.length;
+  await page.waitForTimeout(6000);
+  assert.equal(puts.length, tried, 'no automatic retries while the server is full');
+  // The safe export carries what is on the page, outputs included.
+  const download = page.waitForEvent('download');
+  await page.locator('.rs-nb-quota [data-act=quota-export]').click();
+  const exported = JSON.parse(readFileSync(await (await download).path(), 'utf8'));
+  assert.equal(exported.cells.find(c => c.cell_type === 'code').outputs.filter(o => o.output_type === 'display_data').length, 2);
+  // Space freed: "retry save" stores it.
+  await page.unroute(`**/api/research/items/${id}`);
+  await page.locator('.rs-nb-quota [data-act=save-retry]').click();
+  await page.locator('.rs-nb-head [data-save][data-state=saved]').waitFor({ timeout: 15000 });
+  assert.equal((await storedCell(page, id)).outputs.filter(o => o.output_type === 'display_data').length, 2);
+  assert.deepEqual(errors, []);
+});

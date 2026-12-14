@@ -301,7 +301,7 @@ export function clearDraft(id, user, key) {
 export function autosaver(entry, { delay = 900, retry = 1500, onStatus = () => {} } = {}) {
   const owner = uid();
   let current = entry, pending = null, timer = null, running = null, failed = 0;
-  let conflict = false, stopped = false, epoch = 0;
+  let conflict = false, stopped = false, epoch = 0, storageFull = false;
   const status = s => onStatus(s, current);
   const keepDraft = () => pending ? saveDraft(current.id, { ...pending, base: current.version }, owner) : clearDraft(current.id, owner);
   const schedule = ms => {
@@ -321,7 +321,7 @@ export function autosaver(entry, { delay = 900, retry = 1500, onStatus = () => {
     clearTimeout(timer);
     timer = null;
     if (running) { await running; return flush(); }
-    if (!pending || conflict || stopped) return;
+    if (!pending || conflict || stopped || storageFull) return;
     if (uid() !== owner) return halt();
     const next = pending, at = epoch;
     pending = null;
@@ -340,6 +340,14 @@ export function autosaver(entry, { delay = 900, retry = 1500, onStatus = () => {
         keepDraft();
         if (error.code === 'conflict') { conflict = true; status('conflict'); return; }
         if (['signed_out', 'account_changed', 'forbidden'].includes(error.code) || error.status === 401) { halt(); return; }
+        // Out of storage or too large: retrying the same request cannot succeed. Keep the edits
+        // (draft) and wait for the user: their next edit, flush() or a retry button tries again.
+        if (error.code === 'quota' || error.code === 'size_limit' || error.code === 'item_too_large' || error.status === 507 || error.status === 413) {
+          failed = 0;
+          storageFull = true;
+          status('quota');
+          return;
+        }
         failed++;
         status(error.code === 'offline' ? 'offline' : 'error');
         schedule(Math.min(30000, retry * 2 ** failed));
@@ -354,6 +362,7 @@ export function autosaver(entry, { delay = 900, retry = 1500, onStatus = () => {
     if (running) await running;
     pending = null;
     conflict = false;
+    storageFull = false;
     failed = 0;
     clearDraft(current.id, owner);
   }
@@ -365,16 +374,20 @@ export function autosaver(entry, { delay = 900, retry = 1500, onStatus = () => {
     get dirty() { return !!pending || !!running; },
     get conflict() { return conflict; },
     get stopped() { return stopped; },
-    update(fields) {
+    // `automatic`: an update the user did not make (for example new outputs of a running cell).
+    // After an out-of-storage answer only the user's own edits or flush() try again.
+    update(fields, { automatic = false } = {}) {
       pending = { ...(pending || {}), ...fields };
+      if (!automatic) storageFull = false;
       keepDraft();
+      if (storageFull) return status('quota');
       if (stopped) return status('signed_out');
       // Keep the conflict visible: nothing is sent until the user chooses.
       if (conflict) return status('conflict');
       status('dirty');
       schedule(delay);
     },
-    flush,
+    flush() { storageFull = false; return flush(); },
     discard,
     // 「载入新版本」: drop local edits and their draft, then show the server's copy.
     async reload() {

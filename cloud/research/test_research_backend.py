@@ -473,6 +473,59 @@ class LegacyLibraryUpgradeTests(unittest.TestCase):
         self.assert_same({**original, 'note-after001': (1, self.call('items/note-after001')['body'])})
 
 
+class NotebookRunHistoryTests(unittest.TestCase):
+    """P1-07 (PR #2 review): a run that shows a 92 KiB figure every ~2 s saved the whole notebook
+    each time and kept every save as a full revision; save 18 answered 507 although the outputs
+    were only about 1.6 MiB. Saves of one run now replace one another, and history is bounded."""
+    setUp, call = ResearchBackendTests.setUp, ResearchBackendTests.call
+    account_index, edit_index = ResearchSearchAndUpgradeTests.account_index, ResearchSearchAndUpgradeTests.edit_index
+
+    def figure(self, n):
+        import base64
+        return {'output_type': 'display_data', 'metadata': {},
+                'data': {'image/png': base64.b64encode(bytes([n % 251]) * 69 * 1024).decode(), 'text/plain': f'<Figure {n}>'}}
+
+    def saves_of(self, item, notebook, saves, run=None, version=1):
+        for n in range(saves):
+            notebook['cells'][0]['outputs'].append(self.figure(n))
+            body = {'notebook': notebook, **({'saveRun': run} if run else {})}
+            version = self.call(item, 'PUT', {'version': version, 'kind': 'notebook', 'title': 'Run', 'body': body})['version']
+        return version
+
+    def test_long_run_saves_every_output_within_the_account_quota(self):
+        item = 'items/nb-longrun01'
+        notebook = {'nbformat': 4, 'nbformat_minor': 5, 'metadata': {}, 'cells': [
+            {'id': 'c1', 'cell_type': 'code', 'metadata': {}, 'execution_count': 1, 'outputs': [], 'source': 'plot()'}]}
+        self.call(item, 'PUT', {'version': 0, 'kind': 'notebook', 'title': 'Run', 'body': {'notebook': notebook}})
+        # 40 saves of one run (3.7 MiB of figures): all accepted, only the pre-run version in history.
+        version = self.saves_of(item, notebook, 40, run='run-0001')
+        history = self.call(item + '/history')
+        self.assertEqual([h['version'] for h in history], [1])
+        self.assertEqual(self.call(item + '/history/1')['body']['notebook']['cells'][0]['outputs'], [])
+        saved = self.call(item, child=True)
+        self.assertEqual(len(saved['body']['notebook']['cells'][0]['outputs']), 40)
+        # The next edit (outputs cleared) keeps the run's final version; a second run keeps its
+        # own pre-run version: pre-run 2, final of run 1, pre-run 1.
+        notebook['cells'][0]['source'] = 'plot(2)'
+        notebook['cells'][0]['outputs'] = []
+        final1 = version
+        version = self.call(item, 'PUT', {'version': version, 'kind': 'notebook', 'title': 'Run', 'body': {'notebook': notebook}})['version']
+        version = self.saves_of(item, notebook, 10, run='run-0002', version=version)
+        self.assertEqual([h['version'] for h in self.call(item + '/history')], [final1 + 1, final1, 1])
+        self.assertEqual(len(self.call(item + f'/history/{final1}')['body']['notebook']['cells'][0]['outputs']), 40)
+        # An older client that sends no run marker: history is trimmed by bytes, saving never fails.
+        version = self.saves_of(item, notebook, 30, version=version)
+        history = self.call(item + '/history')
+        self.assertLessEqual(sum(h['size'] for h in history), backend.PrivateResearch.HISTORY_TOTAL_BYTES)
+        self.assertGreaterEqual(len(history), 1)
+        size = lambda conn: conn.execute('PRAGMA page_count').fetchone()[0] * conn.execute('PRAGMA page_size').fetchone()[0]
+        self.assertLess(self.edit_index(A, size), backend.DB_LIMIT)
+        self.assertEqual(len(self.call(item)['body']['notebook']['cells'][0]['outputs']), 40)
+        # A backup of the account restores in a blank account with the final outputs.
+        self.call('import', 'POST', self.call('export'), user=B, headers={'content-type': 'application/zip'})
+        self.assertEqual(self.call(item, user=B)['body'], self.call(item)['body'])
+
+
 class ResearchUploadTests(unittest.TestCase):
     setUp, call, upload = ResearchBackendTests.setUp, ResearchBackendTests.call, ResearchBackendTests.upload
     account_index = ResearchSearchAndUpgradeTests.account_index
