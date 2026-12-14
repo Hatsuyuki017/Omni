@@ -39,11 +39,14 @@ export function omniService(context) {
   db.exec("CREATE TABLE IF NOT EXISTS omni_homepages ("+
     "uid INTEGER PRIMARY KEY REFERENCES users(uid) ON DELETE CASCADE,"+
     "revision INTEGER NOT NULL CHECK(revision>0),payload TEXT NOT NULL,updated INTEGER NOT NULL) STRICT");
+  const experiments=experimentService(context,checkSize);
   const outlook=outlookService(context,checkSize);
   const query=sql('SELECT revision,updated,payload FROM omni_documents WHERE uid=? AND kind=?');
   const homepage=sql('SELECT revision,updated,payload FROM omni_homepages WHERE uid=?');
   const size=sql(`SELECT (SELECT COALESCE(sum(length(CAST(payload AS BLOB))),0) FROM omni_documents)
     + (SELECT COALESCE(sum(length(CAST(payload AS BLOB))),0) FROM omni_homepages)
+    + (SELECT COALESCE(sum(octet_length(payload)),0) FROM omni_devices)
+    + (SELECT COALESCE(sum(octet_length(payload)),0) FROM omni_runs)
     + (SELECT COALESCE(sum(length(CAST(payload AS BLOB))),0) FROM omni_mail)
     + (SELECT COALESCE(sum(COALESCE(length(CAST(credential AS BLOB)),0)+COALESCE(length(CAST(payload AS BLOB)),0)),0) FROM omni_outlook) AS bytes`);
   function checkSize(previous,payload) {
@@ -54,8 +57,9 @@ export function omniService(context) {
   const putHomepage=sql('INSERT INTO omni_homepages (uid,revision,payload,updated) VALUES (?,?,?,?) '+
     'ON CONFLICT(uid) DO UPDATE SET revision=excluded.revision,payload=excluded.payload,updated=excluded.updated');
   async function document(kind,uid,get,input,expected,browser) {
-    if (kind!=='mail' && !Object.hasOwn(limits,kind)) missing();
+    if (kind!=='experiments' && kind!=='mail' && !Object.hasOwn(limits,kind)) missing();
     if (expected!==String(uid).padStart(9,'0')) reject(403,'请刷新后确认当前账号');
+    if (kind==='experiments') return experiments.handle(uid,get,input);
     if (kind==='mail') return outlook.handle(uid,get,input,browser);
     const context='omni:v1:'+uid+':'+kind+':';
     const current=()=>kind==='homepage'?homepage.get(uid):query.get(uid,kind);
@@ -80,6 +84,7 @@ export function omniService(context) {
       return {revision,updated};
     });
   }
+  document.agent=experiments.agent;
   document.outlook=outlook;
   return document;
 }

@@ -3,6 +3,7 @@ import AppKit
 enum CalendarLink: String {
     case calendar = "/#/calendar"
     case new = "/#/calendar/new"
+    case experiments = "/#/experiments"
     static let origin = "http://127.0.0.1:4173"
     var url: URL { URL(string: Self.origin + rawValue)! }
 }
@@ -30,17 +31,23 @@ final class OmniServer {
         }
     }
 
-    // The app bundle contains the project path recorded by the local build.
-    // Don't guess a path relative to where someone has copied the .app.
+    // Packaged builds include the local site. Source builds follow the checkout.
     func connect() async throws {
         if try await online() { return }
         if process?.isRunning != true {
-            guard let path = Bundle.main.url(forResource: "Project", withExtension: "txt"),
-                  let root = try? String(contentsOf: path, encoding: .utf8) else { throw ServerError.missing }
             let task = Process()
-            task.currentDirectoryURL = URL(fileURLWithPath: root)
-            task.executableURL = task.currentDirectoryURL?.appendingPathComponent("start.sh")
-            task.arguments = ["--no-open"]
+            if let site = Bundle.main.resourceURL?.appendingPathComponent("LocalSite"),
+               FileManager.default.fileExists(atPath: site.appendingPathComponent("server.py").path) {
+                task.currentDirectoryURL = site
+                task.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+                task.arguments = ["python3", "-B", "-E", "-s", site.appendingPathComponent("server.py").path]
+            } else {
+                guard let path = Bundle.main.url(forResource: "Project", withExtension: "txt"),
+                      let root = try? String(contentsOf: path, encoding: .utf8) else { throw ServerError.missing }
+                task.currentDirectoryURL = URL(fileURLWithPath: root)
+                task.executableURL = task.currentDirectoryURL?.appendingPathComponent("start.sh")
+                task.arguments = ["--no-open"]
+            }
             do { try task.run() } catch { throw ServerError.missing }
             process = task
         }
@@ -59,6 +66,10 @@ final class OmniServer {
     enum ServerError: Error {
         case occupied, missing, unavailable
         func message(_ language: InterfaceLanguage) -> String {
+            if Bundle.main.url(forResource: "server", withExtension: "py", subdirectory: "LocalSite") != nil,
+               self != .occupied {
+                return language.text("无法启动本机 Omni 服务。请检查是否已安装 Python 3.9 或更新版本。", "Could not start the local Omni server. Check that Python 3.9 or later is installed.")
+            }
             switch self {
             case .occupied: return language.text("地址 127.0.0.1:4173 正被其他服务占用。", "Another service is running at 127.0.0.1:4173.")
             case .missing: return language.text("无法运行项目中的 start.sh。若已移动项目，请重新构建小组件。", "Could not run start.sh. Rebuild the widget if the project has moved.")

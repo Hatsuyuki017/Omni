@@ -63,21 +63,6 @@ def build(target):
     account_changed: t('账号已切换，请刷新后重试。','Your account changed. Please reload.'),
     quota: t('科研空间不足，请先导出并清理资料。','Research storage is full. Export and clean up your library.'),
     size_limit:""")])
-    edit(files/'index.js', [
-        ("  document.getElementById('heading').hidden = true;",""),
-        ('export async function leaveResearch() {', '''export async function flushResearch() {
-  await chain;
-  return !current?.dirty?.();
-}
-
-export function exitResearch() {
-  ++version;
-  chain = chain.then(leaveResearch);
-  return chain;
-}
-
-export async function leaveResearch() {'''),
-        ('  await leaveResearch();\n  const [, sub', '  await leaveResearch();\n  if (token !== version) return;\n  const [, sub')])
     book = files/'notebook.js'
     text = book.read_text(encoding='utf-8')
     edit(book, [(text[text.index('const PYODIDE'):text.index('const running')],

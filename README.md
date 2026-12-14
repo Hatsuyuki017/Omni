@@ -2,9 +2,15 @@
 
 Omni 把个人主页入口、学习日历、练习题库、科研工作区、Blog 和会议记录放在一起。界面直接使用 Quiz Ledger 的样式、字体排版、配色库和交互。
 
+## 实验监控
+
+登录 [Omni 实验监控](https://omnii.dev/omni/#experiments)，从「添加设备」获取仅显示一次的独立令牌。使用 Agent 启动训练、接入已有进程，或在 Python 训练循环中用 SDK 记录进度。只有进程状态时不会猜测百分比。日志可能包含隐私信息，可用 `omni run --no-log` 关闭命令参数和终端内容采集。
+
+[使用说明](docs/Experiments.md) · [Python Agent 与 SDK](agent/README.md) · [Mac 桌面摘要](macos/README.md) · [版本下载](https://github.com/Hatsuyuki017/Omni/releases)
+
 ## 云端版
 
-[打开 Omni](https://account.hatsuyuki.app/omni/) · [注册或使用 Quiz 账号登录](https://account.hatsuyuki.app/omni/#account) · [共享数据库和部署说明](docs/Shared-Account.md)
+[打开 Omni](https://omnii.dev/omni/) · [注册或使用 Quiz 账号登录](https://account.hatsuyuki.app/omni/#account) · [共享数据库和部署说明](docs/Shared-Account.md)
 
 Omni 和 Quiz Ledger 使用同一套账号、UID、登录会话及同一个 SQLite 数据库。云端版在同一个站点提供总览、日历、学习随笔、会议笔记、科研工作区、公共和私有题库及投稿审核。已有 Quiz 用户可直接登录。云端不会自动读取本机私人资料。
 

@@ -6,29 +6,9 @@
   const kinds=['calendar','blog','conference'];
   let identity,request,ask,generation=0,selection,homepage;
   const books=new Map();
-  let researchModule;
-  async function openResearch(ticket,root) {
-    if (!identity()) {
-      root.innerHTML='<section class="panel"><p>'+tr('登录后即可使用文献库、笔记和 Notebook。','Sign in to use your library, notes and notebooks.')+'</p>'+
-        link('#account',tr('登录 / 注册','Sign in / Register'),'btn btn--solid')+'</section>';
-      return;
-    }
-    try {
-      const account = identity().uid;
-      const mod = await import('/research/index.js');
-      if (ticket!==generation || !root.isConnected || account!==identity()?.uid) return;
-      researchModule=mod;
-      window.omniUser={id:account};
-      // Route segments are decoded exactly once here, as the local Omni shell does; the research
-      // views (for example the search route) receive plain text and encode it again for requests.
-      await mod.research(paths().map(part => { try { return decodeURIComponent(part); } catch { return ''; } }));
-    } catch {
-      if (root.isConnected) root.textContent=tr('科研工作区加载失败，请刷新重试。','Reload to retry the research workspace.');
-    }
-  }
   const labels={
-    zh:{'app.tagline':'学习与记录','nav.research':'科研','nav.overview':'总览','nav.profile':'个人主页','nav.calendar':'日历','nav.learning':'学习记录','nav.account':'我的账户','nav.practice':'练习','nav.customize':'自定义','nav.history':'练习记录'},
-    en:{'app.tagline':'Study & reflection','nav.research':'Research','nav.overview':'Overview','nav.profile':'Homepage','nav.calendar':'Calendar','nav.learning':'Learning log','nav.account':'My account','nav.practice':'Practice','nav.customize':'Customize','nav.quiz':'Answer'}
+    zh:{'app.tagline':'学习与记录','nav.experiments':'实验监控','nav.research':'科研','nav.overview':'总览','nav.profile':'个人主页','nav.calendar':'日历','nav.learning':'学习记录','nav.account':'我的账户','nav.practice':'练习','nav.customize':'自定义','nav.history':'练习记录'},
+    en:{'app.tagline':'Study & reflection','nav.experiments':'Experiments','nav.research':'Research','nav.overview':'Overview','nav.profile':'Homepage','nav.calendar':'Calendar','nav.learning':'Learning log','nav.account':'My account','nav.practice':'Practice','nav.customize':'Customize','nav.quiz':'Answer'}
   };
   for (const lang of ['zh','en']) Object.assign(QL.langs[lang].dict,labels[lang]);
 
@@ -38,6 +18,7 @@
   };
   const sectionBars = new Map();
   function parentPage(page) {
+    if (page==='experiments') return 'research';
     if (page==='profile' || page==='activate') return 'account';
     return Object.keys(sections).find(group=>sections[group].includes(page)) || page;
   }
@@ -103,6 +84,53 @@
     }
     // The two appearance pages used to link to each other in the header.
     if (parent==='customize') $('viewRight').querySelector('a[href="#fonts"],a[href="#palette"]')?.remove();
+  }
+
+  /* RESEARCH_NAVIGATION */
+  const researchNavigation=createResearchNavigation(tr,'#experiments');
+
+  /* EXPERIMENTS */
+  let closeExperiments, researchModule;
+  function showExperiments(root,overview) {
+    closeExperiments?.();
+    const uid=identity()?.uid;
+    if (!uid) return;
+    window.omniUser={id:uid};
+    closeExperiments=mountExperiments(root,{
+      t:tr,overview,href:'#experiments',cloud:true,filterLink:overview?'':paths()[1],
+      request:body=>{
+        if (uid!==identity()?.uid) throw Error(tr('账号已切换','Account changed'));
+        return request('experiments',body);
+      },
+      async research() {
+        const [R,{hrefFor}]=await Promise.all([import('/research/api.js'),import('/research/editor.js')]);
+        if (uid!==identity()?.uid) return [];
+        await R.load(true);
+        return R.items().filter(i=>['paper','project','note','doc','ink','notebook'].includes(i.kind))
+          .map(i=>({id:i.id,kind:i.kind,title:i.title,href:hrefFor(i)}));
+      }
+    });
+  }
+
+  // The account host serves the research modules separately from the Omni bundle.
+  async function showResearch(root,ticket) {
+    if (!identity()) {
+      root.innerHTML='<section class="panel"><p>'+tr('登录后即可使用文献库、笔记和 Notebook。','Sign in to use your library, notes and notebooks.')+'</p>'+
+        link('#account',tr('登录 / 注册','Sign in / Register'),'btn btn--solid')+'</section>';
+      return;
+    }
+    const uid=identity()?.uid;
+    try {
+      const mod=await import('/research/index.js');
+      if (generation!==ticket || !root.isConnected || uid!==identity()?.uid) return;
+      window.omniUser={id:uid};
+      researchModule=mod;
+      // Route segments are decoded exactly once here, as the local Omni shell does; the research
+      // views (for example the search route) receive plain text and encode it again for requests.
+      await mod.research(paths().map(part => { try { return decodeURIComponent(part); } catch { return ''; } }));
+    } catch {
+      if (root.isConnected) root.textContent=tr('此服务器未启用科研资料库。','Research library unavailable on this server.');
+    }
   }
 
   /* BLOG_EDITOR */
@@ -413,10 +441,12 @@
 
   function stage(name) {
     const me=identity();
-    const sub=name==='research'?tr('文献、阅读与实验','Papers, reading and experiments'):name==='profile'?me.username:name==='overview'?fmtDate(new Date(),{dateStyle:'full'}):name==='calendar'?
+    const sub=name==='experiments'?tr('运行进度、设备与指标','Progress, devices and metrics'):
+      name==='research'?tr('文献、笔记与实验','Papers, notes and experiments'):name==='profile'?me.username:name==='overview'?fmtDate(new Date(),{dateStyle:'full'}):name==='calendar'?
       tr('日程、热力图与时间统计','Schedule, heatmap and time reports'):tr('随笔与会议笔记','Blog and conference notes');
     return {title:QL.t('nav.'+name),sub:h(sub),
-      right:`<span id="omniSync" role="status" class="panel__note"></span>`+
+      right:(name==='research' && !me?link('#experiments',tr('实验监控','Experiments'),'btn'):'')+
+        `<span id="omniSync" role="status" class="panel__note"></span>`+
         (me && name!=='profile'?`<a class="btn" data-homepage-link href="#profile">${QL.t('nav.profile')}</a>`:'')+
         link('#account',me?me.username:tr('登录 / 注册','Sign in / Register'),me?'btn':'btn btn--solid'),
       body:`<div id="omniContent" class="pad stack"><p class="account-note">${tr('正在读取…','Loading…')}</p></div>`};
@@ -460,6 +490,7 @@
        <div class="om-week">${days}</div>
        <div class="om-agenda">${schedule||`<p class="account-note">${tr('当天暂无安排。','No events scheduled.')}</p>`}</div>
      </section>
+     ${identity()?'<div id="experiment-summary"></div>':''}
      <div class="om-panels">
        <section class="panel"><div class="panel__head"><h3 class="panel__title">${tr('学习记录','Learning log')}</h3>${link('#learning/blog/new',tr('＋ 写随笔','+ Write'),'linkbtn')}</div>
        ${list||`<p class="account-note">${tr('记下今天的思考，也可以单独整理会议笔记。','Capture an idea or write up a meeting.')}</p>`}
@@ -471,6 +502,7 @@
      <div class="row om-links">${outside('https://outlook.office.com/mail/','Outlook')}${link('/#home','Quiz Ledger ↗','linkbtn')}
      <span class="account-note">${identity()?tr('日历与学习记录仅自己可见。','Your calendar and writing are private.'):tr('使用 Quiz Ledger 账号登录后，可跨设备同步。','Sign in with Quiz Ledger to sync across devices.')}</span></div>`;
     mountMail(root.querySelector('.om-panels'),true);
+    if (identity()) showExperiments($('experiment-summary'),true);
     root.onclick=event=>{
       const button=event.target.closest('button');
       if (!button) return;
@@ -525,14 +557,16 @@
   async function mounted(name) {
     const ticket=++generation;
     selectSection(name);
+    researchNavigation(paths(),identity()?.uid);
+    closeExperiments?.();
+    closeExperiments=null;
     if (name!=='research') {
       $('view').classList.remove('rs-view');
       if (researchModule) void researchModule.exitResearch();
     }
     closeMail();
     if (calendarListener) { removeEventListener('message',calendarListener); calendarListener=null; }
-    document.title=QL.t('nav.'+name)+' · Omni';
-    if (name==='detail') document.title=QL.t('detail.title')+' · Omni';
+    document.title=QL.t(name==='detail'?'detail.title':'nav.'+name)+' · Omni';
     if (identity()) {
       homepage ||= setupHomepage();
       homepage.links();
@@ -565,7 +599,12 @@
     }
     const root=$('omniContent');
     if (!root) { showStatus();return; }
-    if (name==='research') return openResearch(ticket,root);
+    if (name==='experiments') {
+      showExperiments(root,false);
+      showStatus();
+      return;
+    }
+    if (name==='research') { showStatus();return showResearch(root,ticket); }
     if (name==='profile') {
       root.classList.add('account');
       root.innerHTML='<section class="panel" id="homepage-panel"></section>';
@@ -587,7 +626,7 @@
       root.querySelector('button').onclick=()=>QL.render(true);
     }
   }
-  for (const name of ['overview','profile','calendar','learning','research']) QL.views[name]=()=>stage(name);
+  for (const name of ['overview','profile','calendar','learning','experiments','research']) QL.views[name]=()=>stage(name);
   QL.omni={
     navigation:['overview','calendar','learning','research','practice','customize','account'],
     parentPage,
@@ -599,7 +638,7 @@
       if (hash==='/quiz' || hash.startsWith('/quiz/')) return 'home';
       const page=hash.replace(/^\//,'').split('/')[0]||'overview';
       if (Object.hasOwn(sections,page)) return sections[page][0];
-      if (page==='profile' && !identity?.()) return 'account';
+      if (['profile','experiments'].includes(page) && !identity?.()) return 'account';
       return page;
     },
     flush,mounted

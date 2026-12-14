@@ -48,6 +48,38 @@ struct AgendaTests {
         let owner = await reader.agenda(at: now, zone: zone)
         precondition(owner == plan)
 
+        let monitor = temp.appendingPathComponent("omni-experiments.json")
+        let stamp = Int(now.timeIntervalSince1970 * 1000)
+        let runs = """
+        {"updated":\(stamp),"runs":[
+            {"name":"Done","updated":\(stamp),"status":"completed","offline":false},
+            {"name":"Ablation · an especially long experiment name","status":"running","updated":\(stamp - 30000),
+                "step":31,"total":100,"eta":2400,"offline":true},
+            {"name":"Baseline","project":"NeurIPS26","status":"running","updated":\(stamp),
+                "step":82,"total":100,"eta":5040,"offline":false},
+            {"name":"Unknown total","status":"running","updated":\(stamp - 60000),"offline":false}
+        ]}
+        """
+        try Data(runs.utf8).write(to: other.appendingPathComponent("omni-experiments.json"))
+        let isolated = await reader.agenda(at: now, zone: zone)
+        precondition(isolated.experiments.isEmpty)
+        try Data(runs.utf8).write(to: monitor, options: .atomic)
+        let active = await reader.agenda(at: now, zone: zone)
+        let activeOnly = await reader.agenda(at: now, zone: TimeZone(identifier: "America/Los_Angeles")!)
+        precondition(activeOnly.rows.isEmpty && activeOnly.experiments.count == 3)
+        precondition(active.experiments.count == 3 && active.rows == plan.rows)
+        precondition(active.experiments[0].detail == "NeurIPS26 · Baseline")
+        precondition(active.experiments[0].fraction == 0.82 && active.experiments[0].remaining == "约 1h 24m")
+        precondition(active.experiments[1].stale && active.experiments[1].remaining == "数据过期")
+        precondition(active.experiments[2].fraction == nil && active.experiments[2].remaining == "运行中")
+        let stale = await reader.agenda(at: now.addingTimeInterval(91), zone: zone)
+        precondition(stale.experiments.allSatisfy { $0.stale })
+        try Data("{".utf8).write(to: monitor, options: .atomic)
+        let invalid = await reader.agenda(at: now, zone: zone)
+        precondition(invalid == plan)
+        try FileManager.default.removeItem(at: monitor)
+        precondition(CalendarLink.experiments.url.absoluteString == "http://127.0.0.1:4173/#/experiments")
+
         try Data(config.utf8).write(to: appearance, options: .atomic)
         let styled = await reader.agenda(at: now, zone: zone)
         precondition(styled.rows == plan.rows && styled.language == .zh)
@@ -57,6 +89,11 @@ struct AgendaTests {
         let english = await reader.agenda(at: now, zone: zone)
         precondition(english.language == .en && english.fonts.plan == "didone")
         precondition(english.date == "13 Dec" && english.weekday == "Sun" && english.summary == "4 items · 5h 30m")
+        try Data(runs.utf8).write(to: monitor, options: .atomic)
+        let experimentsEN = await reader.agenda(at: now.addingTimeInterval(60), zone: zone)
+        precondition(experimentsEN.experiments[0].remaining == "~1h 23m")
+        precondition(experimentsEN.experiments[1].remaining == "Stale")
+        try FileManager.default.removeItem(at: monitor)
         try Data("{".utf8).write(to: appearance, options: .atomic)
         let badPrefs = await reader.agenda(at: now, zone: zone)
         precondition(badPrefs == plan && !badPrefs.unreadable)
@@ -81,6 +118,9 @@ struct AgendaTests {
         try render(empty, as: "empty")
         try render(styled, as: "owner-zh")
         try render(english, as: "owner-en")
+        try render(active, as: "experiments-zh")
+        try render(activeOnly, as: "experiments-only")
+        try render(experimentsEN, as: "experiments-en")
         let scripts = [
             "zh-Hans": ["song", "kai", "hei", "brush"],
             "zh-Hant": ["song", "kai", "hei", "brush"],
