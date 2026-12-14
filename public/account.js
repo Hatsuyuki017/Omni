@@ -55,7 +55,7 @@ function handle(id, action) {
   };
 }
 
-const cloudEntry = () => `<a class="btn" href="https://hatsuyuki-backend.onrender.com/omni/#account" target="_blank" rel="noopener noreferrer">${t('使用 Quiz Ledger 账号进入云端 Omni','Open cloud Omni with Quiz Ledger')} ↗</a>`;
+const cloudEntry = () => `<a class="btn" href="https://account.hatsuyuki.app/omni/#account" target="_blank" rel="noopener noreferrer">${t('使用 Quiz Ledger 账号进入云端 Omni','Open cloud Omni with Quiz Ledger')} ↗</a>`;
 
 export function login() {
   document.title = t('登录','Sign in') + ' · Omni';

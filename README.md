@@ -4,7 +4,7 @@ Omni 把个人主页入口、学习日历、刷题平台、Blog 和会议记录�
 
 ## 云端版
 
-[打开 Omni](https://hatsuyuki-backend.onrender.com/omni/) · [注册或使用 Quiz 账号登录](https://hatsuyuki-backend.onrender.com/omni/#account) · [共享数据库和部署说明](docs/Shared-Account.md)
+[打开 Omni](https://account.hatsuyuki.app/omni/) · [注册或使用 Quiz 账号登录](https://account.hatsuyuki.app/omni/#account) · [共享数据库和部署说明](docs/Shared-Account.md)
 
 Omni 和 Quiz Ledger 使用同一套账号、UID、登录会话及同一个 SQLite 数据库。云端版在同一个站点提供总览、日历、学习随笔、会议笔记、公共和私有题库、投稿审核。已有 Quiz 用户可直接登录。云端不会自动读取本机私人资料。
 
