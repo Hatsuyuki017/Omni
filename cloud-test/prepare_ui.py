@@ -63,13 +63,17 @@ def _account(js):
     js.edit("  let enabled = hosted;", "  const enabled = hosted;\n", until="  const $ =")
     js.edit("credentials:open ? 'omit' : 'same-origin'", "credentials:'same-origin'")
     js.edit("open && !hosted && cfg.publicOrigin ? cfg.publicOrigin : origin", "location.origin")
-    js.edit("${!hosted && enabled ? h(origin)+'/' : ''}")
+    if "  function accountLink(issue)" in js.text:
+        js.edit("  function accountLink(issue)", "  const accountLink = () => '#account';\n",
+                until="  const loginLink =")
+    else:
+        js.edit("${!hosted && enabled ? h(origin)+'/' : ''}")
+        js.edit("!hosted && enabled ? origin+'/#account' : '#account'", "'#account'")
     js.edit("    const guide =", until="    return panel(title,")
     js.edit("enabled ? loginLink() : guide", "enabled ? loginLink() : ''")
     js.edit("    const right = (hosted ? (QL.omni ?",
             """    const right = `<a class="btn btn--ghost" href="#overview">${tr('返回总览','Overview')}</a>`+
 """, until="      (user ? btn('logout'")
-    js.edit("!hosted && enabled ? origin+'/#account' : '#account'", "'#account'")
     js.edit("replaceState(null,'','/#account')", "replaceState(null,'','/omni/#account')")
     js.edit("        if (!hosted) { location.assign(", until="        try { root.sessionStorage.setItem")
     js.edit("        if (enabled && !hosted) location.assign(", "        ", until="go('account');")
@@ -88,9 +92,9 @@ def _account(js):
     js.edit("    // Omni loads the owner's Outlook settings", until="    document.addEventListener('submit',e=>")
     js.edit("    on('email',", until="    function changedSession()")
     js.edit("Quiz Ledger 和 Omni 共用账号。注销将永久删除", "注销测试账号将永久删除本站的")
-    js.edit("、Outlook 授权和邮件摘要，并退出所有设备。", "，并在所有设备退出测试账号。")
+    js.edit("、Outlook 授权和邮件摘要，并退出所有设备。", "、科研资料及附件，并在所有设备退出测试账号。请先在科研管理页备份资料。")
     js.edit("your shared Quiz Ledger and Omni account", "your test account")
-    js.edit("conference notes, Outlook connection and mail summaries", "and conference notes")
+    js.edit("conference notes, Outlook connection and mail summaries", "conference notes, research documents and attachments")
 
 
 def _workspace(js):
@@ -134,13 +138,33 @@ def prepare_ui(root: Path):
     _account(account)
     # The server injects the live config. A raw static copy must also stay offline.
     config.text = "window.QL_CONFIG = {};\n"
-    views.edit("  // Keep the public URLs", "  var bankSite = location.origin + '/omni/';\n",
-               until="  function promptLink(")
+    # The 11-type editor moved the prompt out of views.js into templates.js.
+    prompts = views
+    if (root / "js/templates.js").exists():
+        prompts = _Source(root, "js/templates.js")
+        files.append(prompts)
+    prompts.edit("  // Keep the public URLs", "  var bankSite = location.origin + '/omni/';\n",
+                 until="  function promptLink(")
+    if (root / "js/entry.js").exists():
+        # The test host has no alternate account domain to probe.
+        entry = _Source(root, "js/entry.js")
+        entry.text = "document.querySelector('a[data-primary]')?.setAttribute('href','/omni/#account');\n"
+        files.append(entry)
+    if (root / "js/rankings.js").exists():
+        rankings = _Source(root, "js/rankings.js")
+        rankings.edit("(hosted ? '#account' : s.origin + '/#account')", "'#account'")
+        rankings.edit("真实账号的服务器判分成绩", "测试账号的服务器判分成绩")
+        rankings.edit("Server-graded results of real accounts", "Server-graded results of test accounts")
+        files.append(rankings)
     # Keep user-provided Markdown link labels, without turning them into exit links.
     markdown.edit("        return /^(https?", "        return label;", until="\n")
 
-    for source in files:
-        for token in ("hatsuyuki.app", ".onrender.com", "github.com/", "cfg.pages", "/#home'",
+    # Inspect new browser modules as well, without rewriting their source.
+    edited = {source.path for source in files}
+    scripts = [_Source(root, str(p.relative_to(root))) for p in (root / "js").glob("*.js")
+               if p not in edited]
+    for source in files + scripts:
+        for token in ("hatsuyuki.app", ".onrender.com", "github.com/", "cfg.pages", "'/#home'", "'/#account'",
                       "outlook.", "Outlook", "microsoftonline.com", "request('mail'", "request('email/",
                       "request('reset/", "mountMail(", "mailCallback(", "closeMail("):
             if token in source.text:

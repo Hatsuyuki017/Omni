@@ -2,6 +2,8 @@
 import {readFileSync} from 'node:fs';
 import {createApp} from './app.mjs';
 import {readConfig} from './config.mjs';
+import {dirname,join} from 'node:path';
+import {withResearch} from './research.mjs';
 import {gatedApp} from './gate.mjs';
 
 const profile = JSON.parse(readFileSync(new URL('./profile.json', import.meta.url)));
@@ -32,6 +34,7 @@ export function testConfig(env) {
 export function testApp(file, settings) {
   const {config, inviteHash} = settings;
   const app = createApp(file, config);
-  const gate = gatedApp(app, {origin:config.origin, inviteHash});
+  const research = withResearch(app,config.origin,join(dirname(file),'research'));
+  const gate = gatedApp(research, {origin:config.origin, inviteHash});
   return {fetch:gate.fetch, close:() => app.close()};
 }

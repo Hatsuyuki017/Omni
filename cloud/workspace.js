@@ -6,9 +6,27 @@
   const kinds=['calendar','blog','conference'];
   let identity,request,ask,generation=0,selection,homepage;
   const books=new Map();
+  let researchModule;
+  async function openResearch(ticket,root) {
+    if (!identity()) {
+      root.innerHTML='<section class="panel"><p>'+tr('登录测试账号后即可使用文献库、笔记和 Notebook。','Sign in to use your library, notes and notebooks.')+'</p>'+
+        link('#account',tr('登录 / 注册','Sign in / Register'),'btn btn--solid')+'</section>';
+      return;
+    }
+    try {
+      const account = identity().uid;
+      const mod = await import('/research/index.js');
+      if (ticket!==generation || !root.isConnected || account!==identity()?.uid) return;
+      researchModule=mod;
+      window.omniUser={id:account};
+      await mod.research(paths());
+    } catch {
+      if (root.isConnected) root.textContent=tr('科研工作区加载失败，请刷新重试。','Reload to retry the research workspace.');
+    }
+  }
   const labels={
-    zh:{'app.tagline':'学习与记录','nav.overview':'总览','nav.profile':'个人主页','nav.calendar':'日历','nav.learning':'学习记录','nav.account':'我的账户','nav.home':'刷题平台'},
-    en:{'app.tagline':'Study & reflection','nav.overview':'Overview','nav.profile':'Homepage','nav.calendar':'Calendar','nav.learning':'Learning log','nav.account':'My account','nav.home':'Practice'}
+    zh:{'app.tagline':'学习与记录','nav.research':'科研','nav.overview':'总览','nav.profile':'个人主页','nav.calendar':'日历','nav.learning':'学习记录','nav.account':'我的账户','nav.home':'刷题平台'},
+    en:{'app.tagline':'Study & reflection','nav.research':'Research','nav.overview':'Overview','nav.profile':'Homepage','nav.calendar':'Calendar','nav.learning':'Learning log','nav.account':'My account','nav.home':'Practice'}
   };
   for (const lang of ['zh','en']) Object.assign(QL.langs[lang].dict,labels[lang]);
 
@@ -68,6 +86,7 @@
     return item.saving;
   }
   async function flush() {
+    if (researchModule && !await researchModule.flushResearch()) return false;
     await Promise.all(pending().map(save));
     return !pending().length;
   }
@@ -319,7 +338,7 @@
 
   function stage(name) {
     const me=identity();
-    const sub=name==='profile'?me.username:name==='overview'?fmtDate(new Date(),{dateStyle:'full'}):name==='calendar'?
+    const sub=name==='research'?tr('文献、阅读与实验','Papers, reading and experiments'):name==='profile'?me.username:name==='overview'?fmtDate(new Date(),{dateStyle:'full'}):name==='calendar'?
       tr('日程、热力图与时间统计','Schedule, heatmap and time reports'):tr('随笔与会议笔记','Blog and conference notes');
     return {title:QL.t('nav.'+name),sub:h(sub),
       right:`<span id="omniSync" role="status" class="panel__note"></span>`+
@@ -430,6 +449,10 @@
   }
   async function mounted(name) {
     const ticket=++generation;
+    if (name!=='research') {
+      $('view').classList.remove('rs-view');
+      if (researchModule) void researchModule.exitResearch();
+    }
     closeMail();
     if (calendarListener) { removeEventListener('message',calendarListener); calendarListener=null; }
     document.title=QL.t('nav.'+name)+' · Omni';
@@ -465,6 +488,7 @@
     }
     const root=$('omniContent');
     if (!root) { showStatus();return; }
+    if (name==='research') return openResearch(ticket,root);
     if (name==='profile') {
       root.classList.add('account');
       root.innerHTML='<section class="panel" id="homepage-panel"></section>';
@@ -486,9 +510,9 @@
       root.querySelector('button').onclick=()=>QL.render(true);
     }
   }
-  for (const name of ['overview','profile','calendar','learning']) QL.views[name]=()=>stage(name);
+  for (const name of ['overview','profile','calendar','learning','research']) QL.views[name]=()=>stage(name);
   QL.omni={
-    navigation:['overview','calendar','learning','home','quiz','wrong','stats','history','contribute','palette','fonts','account'],
+    navigation:['overview','calendar','learning','research','home','search','quiz','wrong','stats','history','rankings','contribute','palette','fonts','account'],
     connect(getUser,api,confirmAction) {identity=getUser;request=api;ask=confirmAction||((message)=>window.confirm(message));},
     route(hash) {
       if (hash==='/quiz' || hash.startsWith('/quiz/')) return 'home';

@@ -25,16 +25,16 @@ const file = join(tmp, 'omni-test.sqlite');
 let app, gate, identity;
 globalThis.fetch = async () => { throw Error('Offline tests must stay in-process'); };
 const cookie = res => res.headers.get('set-cookie').split(';')[0];
-async function request(path, body, status = 200) {
+async function request(path, body, status = 200, method = body ? "POST" : "GET") {
   const headers = {origin};
   if (gate) headers.cookie = gate;
   if (identity) {
     headers.cookie += '; ' + identity.cookie;
     headers['X-Quiz-Uid'] = identity.uid;
   }
-  const init = {headers};
+  if (identity && path.startsWith('/api/research/')) headers['X-Omni-User'] = identity.uid;
+  const init = {headers,method};
   if (body) {
-    init.method = 'POST';
     if (body instanceof URLSearchParams) init.body = body;
     else {
       headers['content-type'] = 'application/json';
@@ -65,11 +65,28 @@ try {
   }
   assert.match(await (await request('/omni/calendar.html')).text(), /calendar-ready/);
   assert.deepEqual(await (await request('/api/public')).json(), []);
+  await request('/api/research/items', null, 401);
+  const notebook = await (await request('/research/notebook.js')).text();
+  const runtime = notebook.match(/'([/]_kernel[/][a-f0-9]{48}[/])'/)[1];
+  const sandbox = path => app.fetch(new Request(origin+path,{headers:{origin:'null'}}));
+  assert.equal((await sandbox(runtime+'pyodide.js')).status,200);
+  assert.equal((await sandbox(runtime+'profile.json')).status,404);
+  assert.equal((await sandbox('/research/index.js')).status,403);
+  assert.equal((await sandbox('/api/research/items')).status,401);
+  assert.match(await (await request('/omni/omni.js')).text(),/'research','home','search'.*'rankings'/);
+  assert.equal((await (await request('/omni/templates/all-types.zh.json')).json()).questions.length,11);
+  const password = 'A7' + randomBytes(8).toString('hex');
   const registration = await request('/api/register', {
-    username:'OmniTest', password:'A7' + randomBytes(8).toString('hex'),
+    username:'OmniTest', password,
     school:'清华大学', department:'计算机科学与技术系', major:'计算机科学与技术', grade:'2025级'
   });
   identity = {cookie:cookie(registration), uid:(await registration.json()).user.uid};
+  const item = '/api/research/items/doc-omnitest';
+  const note = {version:0,kind:'doc',title:'QA reference',body:{text:'Sync test'}};
+  await request(item,note,200,'PUT');
+  await request(item,note,409,'PUT');
+  const archive = await (await request('/api/research/export')).arrayBuffer();
+  assert.equal(Buffer.from(archive).subarray(0,2).toString(),'PK');
   const calendar = {v:2, entries:[], settings:{}, categories:[]};
   const practice = {stats:{}, history:[], notes:{'test:check':'persist'}, daily:{}, round:null};
   await request('/api/practice', {revision:0, uid:identity.uid, data:practice});
@@ -83,9 +100,26 @@ try {
   gate = await enter();
   assert.deepEqual((await (await request('/api/practice')).json()).data, practice);
   assert.deepEqual((await (await request('/api/omni/calendar')).json()).data, calendar);
+  assert.equal((await (await request(item)).json()).body.text,note.body.text);
+  const first=identity;
+  await request('/api/logout',{});
+  identity=null;
+  const other=await request('/api/register',{username:'OmniSecond',password});
+  identity={cookie:cookie(other),uid:(await other.json()).user.uid};
+  assert.notEqual(first.uid,identity.uid);
+  await request(item,null,404);
+  await request('/api/research/export?account='+first.uid,null,403);
+  await request(item,note,200,'PUT');
+  await request('/api/account/delete',{confirm:'DELETE',password});
+  await request(item,null,401);
+  identity=null;
+  const back=await request('/api/login',{username:'OmniTest',password});
+  identity={cookie:cookie(back),uid:(await back.json()).user.uid};
+  assert.equal(identity.uid,first.uid);
+  await request(item,null,200,'DELETE');
   await request('/api/logout', {});
   await request('/api/practice', null, 401);
-  console.log('Omni test bundle OK: gate, same-origin assets, account, practice, calendar, restart, mail isolation');
+  console.log('Omni test bundle OK: gate, same-origin assets, account, practice, calendar, restart, research, account isolation, deletion, mail isolation');
 } finally {
   app?.close();
   rmSync(tmp, {recursive:true, force:true});

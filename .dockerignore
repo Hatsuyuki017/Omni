@@ -11,3 +11,6 @@
 **/*.pem
 **/.DS_Store
 **/__pycache__
+!omni_db.py
+!omni_metadata.py
+!omni_research.py

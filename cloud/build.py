@@ -1,5 +1,6 @@
 """Build the allow-listed Omni assets that run in Quiz Ledger. No home paths or credentials."""
 import argparse
+import base64
 import gzip
 import re
 from pathlib import Path
@@ -36,7 +37,8 @@ def build(dest):
     modules = ['service.mjs', 'outlook.mjs', 'graph.mjs']
     url_check = read(PUBLIC / 'homepage-url.js')
     service = '\n'.join(read(SRC / name) for name in modules) + '\n' + url_check
-    (dest / 'service.mjs').write_text(service, encoding='utf-8')
+    icon = base64.b64encode((PUBLIC / 'icon.svg').read_bytes()).decode('ascii')
+    (dest / 'service.mjs').write_text(service.replace('__OMNI_ICON__', icon), encoding='utf-8')
     (dest / 'calendar.html.gz').write_bytes(calendar())
     editor = read(PUBLIC / 'blog.js').replace('export function ', 'function ')
     homepage = read(PUBLIC / 'homepage.js').replace("import { validHomepageUrl } from './homepage-url.js';", url_check)

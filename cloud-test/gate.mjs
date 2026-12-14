@@ -118,6 +118,9 @@ export function gatedApp(app, {origin, inviteHash} = {}) {
     if (method === 'GET' && path === '/api/health') return reply('{"ok":true}', 200);
     const headers = new Headers(request.headers);
     if (headers.has('host') && headers.get('host').toLowerCase() !== host) return error(403, '站点不匹配');
+    if (method==='GET' && path.startsWith('/_kernel/')) {
+      return app.runtime?.(path) || error(404,'runtime');
+    }
     const cookies = (headers.get('cookie') || '').split(';').map(s => s.trim()).filter(Boolean);
     const isGate = pair => pair.split('=', 1)[0].trim() === cookie;
     const tokens = cookies.filter(isGate);
@@ -148,7 +151,7 @@ export function gatedApp(app, {origin, inviteHash} = {}) {
     let upstream;
     if (method === 'POST' && (path === '/api/register' || path === '/api/activate')) {
       // Quiz also requests a verification email on registration or owner activation.
-      const bytes = await read(request, 8192);
+      const bytes = await read(request, 32 * 1024);
       if (!bytes) return error(413, '请求过大');
       try {
         if (JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes)).email)

@@ -8,10 +8,11 @@ import sys
 from tempfile import TemporaryDirectory
 
 from prepare_ui import prepare_ui
+from assemble_research import assemble
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-QUIZ = 'f22f0db41191aef722d58e793c1b7930f5b14429'
+QUIZ = 'ab39f182fa38d8bccabadeeeb158858160df0b62'
 PARTS = ('LICENSE', 'index.html', 'js', 'css', 'banks', 'templates', 'vendor', 'server')
 
 
@@ -34,13 +35,14 @@ def export_quiz(dest, repo):
     shutil.rmtree(dest / 'server/omni')
 
 
-def build(dest, repo=None):
+def build(dest, repo=None, runtime=None):
     dest = dest.resolve()
     dest.mkdir(mode=0o700, parents=True, exist_ok=False)
     export_quiz(dest, repo)
     module = dest / 'server/omni'
     subprocess.run([sys.executable, '-B', str(ROOT / 'cloud/build.py'), str(module)], check=True)
     prepare_ui(dest)
+    assemble(dest, runtime)
     # Keep the storage schema and size accounting, omit OAuth, credential handling and timers.
     service = module / 'service.mjs'
     code = service.read_text(encoding='utf-8')
@@ -62,5 +64,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('dest', type=Path, help='A new directory outside the source tree')
     parser.add_argument('--quiz', type=Path, help='Use a local clone instead of fetching the pinned commit')
+    parser.add_argument('--runtime', type=Path, help='Verify and reuse cached Pyodide files')
     args = parser.parse_args()
-    build(args.dest, args.quiz)
+    build(args.dest, args.quiz, args.runtime)
