@@ -113,7 +113,9 @@ export async function manageView(root) {
       }
       if (b.dataset.act === 'collect') {
         const result = await R.call('collect', { method: 'POST', json: {} });
-        toast(t(`已清理 ${result.removed.length} 个未使用的文件`, `Removed ${result.removed.length} unused files`));
+        toast(t(`已清理 ${result.removed.length} 个未使用的文件`, `Removed ${result.removed.length} unused files`) +
+          (result.kept ? t(`；${result.kept} 个 24 小时内上传、尚未使用的文件暂时保留（可能正被其他窗口使用）`,
+            `; ${result.kept} file(s) uploaded in the last 24 hours are kept for now (another window may be using them)`) : ''));
         if (result.removed.length) location.reload();
       }
       if (b.dataset.act === 'restore') {

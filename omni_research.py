@@ -242,6 +242,12 @@ def now():
     return int(time.time())
 
 
+# An uploaded file that nothing refers to yet is kept this long (seconds): another window may
+# be about to save the note or attachment that uses it. Clean-up never removes newer files.
+FILE_GRACE = 24 * 3600
+SHA_IN_TEXT = re.compile(r"[0-9a-f]{64}")
+
+
 def new_id():
     return secrets.token_urlsafe(12)
 
@@ -456,11 +462,18 @@ class Research:
                 raise Problem("not_in_trash", 409)
             ids = self._subtree(db, uid, item_id)
             marks = ",".join("?" * len(ids))
+            # Only files these items referred to are candidates for removal (P1-04: an
+            # account-wide clean-up here deleted another window's freshly uploaded image).
+            used = set()
+            for row in db.execute(f"SELECT body FROM research_items WHERE user_id=? AND id IN ({marks}) UNION ALL "
+                                  f"SELECT body FROM research_revisions WHERE user_id=? AND item_id IN ({marks})",
+                                  (uid, *ids, uid, *ids)):
+                used.update(SHA_IN_TEXT.findall(row["body"]))
             db.execute(f"DELETE FROM research_fts WHERE user_id=? AND id IN ({marks})", (uid, *ids))
             db.execute(f"DELETE FROM research_search_gaps WHERE user_id=? AND id IN ({marks})", (uid, *ids))
             db.execute(f"DELETE FROM research_positions WHERE user_id=? AND target IN ({marks})", (uid, *ids))
             db.execute(f"DELETE FROM research_items WHERE user_id=? AND id IN ({marks})", (uid, *ids))
-        self.collect(uid)
+        self.collect(uid, used)
         return {"ids": ids}
 
     def history(self, uid, item_id, version=None):
@@ -601,7 +614,9 @@ class Research:
             sha = digest.hexdigest()
             self.objects.put(uid, sha, tmp.name)
             with self.db.connect(write=True) as db:
-                db.execute("INSERT OR IGNORE INTO research_files VALUES(?,?,?,?,?)", (uid, sha, size, mime, now()))
+                # Uploading bytes the account already holds renews their grace period (FILE_GRACE).
+                db.execute("INSERT INTO research_files VALUES(?,?,?,?,?) ON CONFLICT(user_id, sha256)"
+                           " DO UPDATE SET created_at=excluded.created_at", (uid, sha, size, mime, now()))
             return {"sha256": sha, "size": size, "mime": mime}
         finally:
             Path(tmp.name).unlink(missing_ok=True)
@@ -687,6 +702,7 @@ class Research:
             known = db.execute("SELECT size, mime FROM research_files WHERE user_id=? AND sha256=?", (uid, sha)).fetchone()
             if known and known["size"] == size and self._object_ok(uid, sha):
                 # The account already holds these bytes: nothing needs to be sent.
+                db.execute("UPDATE research_files SET created_at=? WHERE user_id=? AND sha256=?", (now(), uid, sha))
                 return {"complete": True, "sha256": sha, "size": size, "mime": known["mime"]}
             row = db.execute("SELECT * FROM research_uploads WHERE user_id=? AND sha256=? AND size=? AND mime=?",
                              (uid, sha, size, mime)).fetchone()
@@ -769,10 +785,25 @@ class Research:
         self._stage_drop(uid, upload_id)
         return {"id": upload_id}
 
-    def collect(self, uid):
-        """Remove files that no attachment, note, doc or notebook in this account references."""
+    def unused_files(self, db, uid, candidates=None, grace=None):
+        """(old, recent): unreferenced files older than the grace period, and newer ones that are kept."""
+        limit = now() - (FILE_GRACE if grace is None else grace)
+        rows = db.execute("SELECT sha256, created_at FROM research_files f WHERE user_id=?"
+                          " AND NOT EXISTS (SELECT 1 FROM research_items WHERE user_id=f.user_id AND instr(body, f.sha256)>0)"
+                          " AND NOT EXISTS (SELECT 1 FROM research_revisions WHERE user_id=f.user_id AND instr(body, f.sha256)>0)",
+                          (uid,)).fetchall()
+        rows = [r for r in rows if candidates is None or r["sha256"] in candidates]
+        return [r["sha256"] for r in rows if r["created_at"] <= limit], [r["sha256"] for r in rows if r["created_at"] > limit]
+
+    def collect(self, uid, candidates=None):
+        return self.collect_report(uid, candidates)["removed"]
+
+    def collect_report(self, uid, candidates=None):
+        """Remove files that no attachment, note, doc or notebook in this account references, except
+        files uploaded within FILE_GRACE (another window may be about to use them). With
+        `candidates`, only those files are considered. Returns removed hashes and the number kept."""
         with self.db.connect(write=True) as db:
-            files = [r["sha256"] for r in db.execute("SELECT sha256 FROM research_files WHERE user_id=?", (uid,))]
+            files, recent = self.unused_files(db, uid, candidates)
             removed = []
             for sha in files:
                 used = db.execute("SELECT 1 FROM research_items WHERE user_id=? AND instr(body, ?) > 0 UNION ALL "
@@ -784,7 +815,7 @@ class Research:
         for sha in removed:
             self.objects.delete(uid, sha)
         self.upload_expire(uid)
-        return removed
+        return {"removed": removed, "kept": len(recent)}
 
     # ---------- backup and restore ----------
 

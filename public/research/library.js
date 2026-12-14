@@ -62,18 +62,32 @@ async function chooseDuplicate(candidate, hits) {
 }
 
 // stored: the reply of an upload that already happened ({sha256, size, mime}).
-export async function addAttachment(paper, file, { role, label, sha, stored } = {}) {
+export async function addAttachment(paper, file, { role, label, sha, stored, id, op } = {}) {
   stored = stored || (sha ? { sha256: sha, size: file.size, mime: file.type } : await R.upload(file));
-  const attachment = await R.create('attachment', {
-    parent: paper.id, title: file.name,
+  const fields = { parent: paper.id, title: file.name,
     body: { sha256: stored.sha256, name: file.name, mime: stored.mime, size: stored.size,
-      role: role || (stored.mime === 'application/pdf' ? 'pdf' : 'supplement'), label: label || '', added: Date.now() }
-  });
+      role: role || (stored.mime === 'application/pdf' ? 'pdf' : 'supplement'), label: label || '', added: Date.now(),
+      ...(op ? { importOp: op } : {}) } };
+  const attachment = id ? await createOnce('attachment', id, op, fields) : await R.create('attachment', fields);
   if (!paper.body.primary && attachment.body.role === 'pdf') {
     const current = R.item(paper.id) || paper;
     await R.save({ ...current, body: { ...current.body, primary: attachment.id } });
   }
   return attachment;
+}
+
+// Create an item under a fixed ID, once. If an earlier attempt reached the server but its answer
+// was lost, the retry gets a version conflict; the item is then read back and reused when it
+// carries the same import operation key. Retrying an import never makes a second paper (P1-05).
+async function createOnce(kind, id, op, fields) {
+  try { return await R.save({ id, kind, version: 0, body: {}, ...fields }); }
+  catch (error) {
+    if (error.code !== 'conflict') throw error;
+    const existing = await R.get(id);
+    if (existing.kind !== kind || existing.body?.importOp !== op) throw error;
+    await R.load(true);
+    return R.item(id) || existing;
+  }
 }
 
 // What the server accepts: per-file size and, in the cloud, the account's total. The server
@@ -117,9 +131,15 @@ const importErrorText = error => ({
 }[error?.code] || errorText(error));
 
 // Import one PDF. Nothing is created until the upload succeeded; if creating the paper or its
-// attachment fails afterwards, the paper made here is removed again. Existing papers are never touched
-// except to gain the new attachment.
-async function importOnePdf(file, { project, usage, inspect, onProgress, signal }) {
+// attachment fails afterwards, the paper made here is removed again (and only it: other windows'
+// uploads are never cleaned up from here). Existing papers are never touched except to gain the
+// new attachment. `op` is this file's import operation: its paper and attachment IDs and the
+// duplicate decision are fixed on the first attempt and reused by every retry, so a retry after
+// a lost answer finds what the server already saved instead of creating it again.
+async function importOnePdf(file, { project, usage, inspect, onProgress, signal, op = {} }) {
+  op.key ||= R.newId('imp');
+  op.paperId ||= R.newId('pap');
+  op.attachmentId ||= R.newId('att');
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new ImportError('not_pdf_name');
   checkLimits(file, usage);
   const buffer = await file.arrayBuffer();
@@ -129,13 +149,21 @@ async function importOnePdf(file, { project, usage, inspect, onProgress, signal 
   try { facts = await inspect(new Uint8Array(buffer.slice(0))); }
   catch { toast(t('无法读取 PDF 文字层，仍按文件导入：', 'Could not read text; importing anyway: ') + file.name); }
   const title = facts.title || file.name.replace(/\.pdf$/i, '');
-  const hits = findDuplicates({ title, doi: facts.doi, arxiv: facts.arxiv }, papers());
+  // An earlier attempt of this operation may have created the paper already.
+  let made = null;
+  if (op.started) made = await R.get(op.paperId).catch(error => { if (error.status === 404) return null; throw error; });
+  if (made && made.body?.importOp !== op.key) made = null;
   let paper = null;
-  if (hits.length) {
-    const choice = await chooseDuplicate({ title }, hits);
-    if (!choice) return { status: 'skipped' };
-    if (choice !== '__new') paper = R.item(choice);
+  if (!made && op.choice === undefined) {
+    const hits = findDuplicates({ title, doi: facts.doi, arxiv: facts.arxiv }, papers().filter(p => p.id !== op.paperId));
+    op.choice = '__new';
+    if (hits.length) {
+      const choice = await chooseDuplicate({ title }, hits);
+      if (!choice) { op.choice = undefined; return { status: 'skipped' }; }
+      op.choice = choice;
+    }
   }
+  if (!made && op.choice !== '__new') paper = R.item(op.choice);
   const blob = new File([buffer], file.name, { type: 'application/pdf' });
   const stored = await R.upload(blob, 'application/pdf', { onProgress, signal });
   if (usage && !R.items('attachment').some(a => a.body?.sha256 === stored.sha256)) {
@@ -144,23 +172,30 @@ async function importOnePdf(file, { project, usage, inspect, onProgress, signal 
   }
   if (paper) {
     // The same bytes are already attached to this paper: nothing to add.
-    if (R.children(paper.id, 'attachment').some(a => a.body?.sha256 === stored.sha256)) return { status: 'exists', paper };
-    await addAttachment(paper, blob, { role: 'pdf', stored });
+    if (R.children(paper.id, 'attachment').some(a => a.body?.sha256 === stored.sha256 && a.body?.importOp !== op.key)) return { status: 'exists', paper };
+    op.started = true;
+    await addAttachment(paper, blob, { role: 'pdf', stored, id: op.attachmentId, op: op.key });
     return { status: 'ok', paper };
   }
-  const created = await R.create('paper', { title, body: {
+  op.started = true;
+  const created = made || await createOnce('paper', op.paperId, op.key, { title, body: {
     authors: facts.author ? facts.author.split(/\s*(?:;|,| and )\s*/).filter(Boolean) : [],
     doi: facts.doi || '', arxiv: facts.arxiv || '', year: null, venue: '', abstract: '', tags: [],
     status: 'unread', starred: false, projects: project ? [project] : [], links: project ? [project] : [],
-    pageCount: facts.pages || null, added: Date.now()
+    pageCount: facts.pages || null, added: Date.now(), importOp: op.key
   } });
   try {
-    await addAttachment(created, blob, { role: 'pdf', stored });
+    await addAttachment(R.item(created.id) || created, blob, { role: 'pdf', stored, id: op.attachmentId, op: op.key });
   } catch (error) {
-    try { await R.trash(created.id); await R.purge(created.id); } catch { /* reported below */ }
+    // A paper that cannot get its file is removed again; only this paper and what it referred
+    // to are considered, and files uploaded recently are kept for other windows (FILE_GRACE).
+    // If even that fails (offline), the retry finds and completes this same paper.
+    if (error.code !== 'offline') {
+      try { await R.trash(created.id); await R.purge(created.id); op.started = false; } catch { /* reported below */ }
+    }
     throw error;
   }
-  return { status: 'ok', paper: created };
+  return { status: 'ok', paper: R.item(created.id) || created };
 }
 
 // A progress line with the current file's percentage and a Stop button. Stopping aborts the
@@ -192,7 +227,7 @@ function importProgress(files) {
 
 // Import PDFs one by one and report every file. Failed files can be retried from the report;
 // an interrupted large upload continues from what the server already has.
-export async function importPdfs(files, { project } = {}) {
+export async function importPdfs(files, { project, ops = [] } = {}) {
   if (!files.length) return [];
   const { inspect } = await import('./pdf.js');
   const usage = await storageUsage();
@@ -202,14 +237,15 @@ export async function importPdfs(files, { project } = {}) {
     for (const [i, file] of files.entries()) {
       if (progress.cancelled) { results.push({ file, status: 'cancelled' }); continue; }
       progress.set(i + 1, file.name);
+      const op = ops[i] || {};
       try {
-        const result = await importOnePdf(file, { project, usage, inspect, signal: progress.signal,
+        const result = await importOnePdf(file, { project, usage, inspect, signal: progress.signal, op,
           onProgress: (done, all) => progress.percent(done, all) });
-        results.push({ file, ...result });
+        results.push({ file, op, ...result });
         if (result.status === 'ok') created.push(result.paper);
       } catch (error) {
         const status = error.name === 'AbortError' || progress.cancelled ? 'cancelled' : error.code === 'not_pdf_name' ? 'skipped' : 'failed';
-        results.push({ file, status, error: status === 'cancelled' ? undefined : error });
+        results.push({ file, op, status, error: status === 'cancelled' ? undefined : error });
       }
     }
   } finally { progress.done(); }
@@ -232,7 +268,7 @@ export async function importPdfs(files, { project } = {}) {
       <p class="panel__note">${t('失败的文件没有留下空条目，可以直接重试；大文件会从已上传的位置继续。', 'Failed files left no empty entries and can be retried; large files continue where the upload stopped.')}</p>`,
     ok: t(`重试 ${failed.length} 个文件`, `Retry ${failed.length} file(s)`), cancel: t('关闭', 'Close')
   });
-  if (retry) created.push(...await importPdfs(failed.map(r => r.file), { project }));
+  if (retry) created.push(...await importPdfs(failed.map(r => r.file), { project, ops: failed.map(r => r.op) }));
   return created;
 }
 

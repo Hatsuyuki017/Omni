@@ -399,7 +399,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem("incomplete")
             return self.reply(store.restore(uid, blob, overwrite=params.get("overwrite") == "1"))
         if path == "collect" and method == "POST":
-            return self.reply({"removed": store.collect(uid)})
+            return self.reply(store.collect_report(uid))
         return self.respond(404)
 
     def json_object(self):

@@ -22,6 +22,9 @@ ITEM = 'items/note-00001'
 
 
 class ResearchBackendTests(unittest.TestCase):
+    def account_index(self, user=A):
+        return ResearchSearchAndUpgradeTests.account_index(self, user)
+
     def setUp(self):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -116,7 +119,13 @@ class ResearchBackendTests(unittest.TestCase):
         self.call('files/' + html['sha256'])
         self.assertEqual(self.headers['content-type'], 'application/octet-stream')
         self.assertTrue(self.headers['content-disposition'].startswith('attachment'))
+        # Unreferenced files uploaded within FILE_GRACE are kept (another window may be about to
+        # save the item that uses them); older ones are removed.
+        self.assertEqual(self.call('collect', 'POST', {}), {'removed': [], 'kept': 2})
+        ResearchSearchAndUpgradeTests.edit_index(self, A, lambda conn: conn.execute(
+            'UPDATE research_files SET created_at=created_at-?', (backend.FILE_GRACE + 1,)))
         self.assertEqual(len(self.call('collect', 'POST', {})['removed']), 2)
+        self.call(path, status=404)
 
     def test_restore_and_rollback_bad_archives(self):
         package = BytesIO()

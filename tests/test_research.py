@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import omni_metadata
 from omni_db import Problem
-from omni_research import MAX_FILE, Research, SCHEMA_VERSION
+from omni_research import FILE_GRACE, MAX_FILE, Research, SCHEMA_VERSION
 from server import OmniServer
 
 OWNER_PASSWORD = "test-only-owner-pass"
@@ -322,6 +322,27 @@ class ResearchTests(unittest.TestCase):
         type(store).INDEX_CEILING = None  # room again: rebuilding indexes the full text
         self.assertEqual(self.call("/api/research/search/rebuild", self.owner, {})[0], {"missing": 0, "complete": True})
         self.assertEqual([h["id"] for h in self.call("/api/research/search?q=zebra", self.owner)[0]], ["note-gap0001"])
+
+    def test_purge_and_cleanup_never_remove_other_fresh_uploads(self):
+        """P1-04: purging one paper considers only the files it referred to; clean-up keeps
+        unreferenced files for FILE_GRACE, since another window may be about to use them."""
+        png = self.upload(self.owner, b"\x89PNG\r\n\x1a\nfresh image", "image/png")
+        pdf = self.upload(self.owner)
+        self.put(self.owner, "paper-tx0001", "paper", {"title": "Rolled back"})
+        self.put(self.owner, "att-tx00001", "attachment", {"sha256": pdf["sha256"], "name": "a.pdf"}, parent="paper-tx0001")
+        self.call("/api/research/items/paper-tx0001", self.owner, method="DELETE")
+        self.call("/api/research/items/paper-tx0001?purge=1", self.owner, method="DELETE")
+        files = lambda: {f["sha256"] for f in self.call("/api/research/files", self.owner)[0]}
+        self.assertIn(png["sha256"], files(), "a fresh upload of another window survives the purge")
+        self.assertIn(pdf["sha256"], files(), "a fresh file stays for FILE_GRACE even after its paper is purged")
+        self.assertEqual(self.call("/api/research/collect", self.owner, {})[0], {"removed": [], "kept": 2})
+        with sqlite3.connect(self.root / "data/omni.sqlite3") as db:
+            db.execute("UPDATE research_files SET created_at=created_at-?", (FILE_GRACE + 1,))
+        # Uploading the same bytes again renews the grace period.
+        self.upload(self.owner, b"\x89PNG\r\n\x1a\nfresh image", "image/png")
+        self.assertEqual(self.call("/api/research/collect", self.owner, {})[0], {"removed": [pdf["sha256"]], "kept": 1})
+        self.assertEqual(files(), {png["sha256"]})
+        self.call("/api/research/files/" + pdf["sha256"], self.owner, expect=404)
 
     def test_usage_reports_limits_and_use(self):
         usage = self.call("/api/research/usage", self.owner)[0]

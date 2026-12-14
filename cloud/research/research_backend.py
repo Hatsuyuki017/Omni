@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE if (HERE / 'omni_research.py').is_file() else HERE.parents[1]))
 import omni_metadata
 from omni_db import Problem
-from omni_research import CHUNK_LIMIT, EXPORT_FORMAT, ITEM_ID, MIME, SCHEMA_VERSION, SHA, Research, now
+from omni_research import CHUNK_LIMIT, EXPORT_FORMAT, FILE_GRACE, ITEM_ID, MIME, SCHEMA_VERSION, SHA, Research, now
 
 MIB = 1 << 20
 # One attachment is decrypted and served by a single process, so it must fit the 52 MiB response
@@ -299,6 +299,7 @@ class PrivateResearch(Research):
         previous = db.execute('SELECT mime FROM research_files WHERE sha256=?', (sha,)).fetchone()
         if previous:
             mime = previous['mime']
+            db.execute('UPDATE research_files SET created_at=? WHERE sha256=?', (now(), sha))  # renews FILE_GRACE
             # Re-importing an authentic backup also repairs an unreadable attachment.
             # The digest is calculated from the supplied bytes, never taken on trust.
             try:
@@ -369,16 +370,12 @@ class PrivateResearch(Research):
             raise Problem('storage', 500)
         return io.BytesIO(data), row['size'], row['mime']
 
-    def collect(self, uid):
-        # Unlink only after the new index has been fsynced and atomically installed.
-        db = self.db.conn
-        unused = [row[0] for row in db.execute("""
-            SELECT sha256 FROM research_files f WHERE user_id=?
-            AND NOT EXISTS (SELECT 1 FROM research_items WHERE instr(body, f.sha256)>0)
-            AND NOT EXISTS (SELECT 1 FROM research_revisions WHERE instr(body, f.sha256)>0)
-        """, (uid,))]
-        db.executemany('DELETE FROM research_files WHERE user_id=? AND sha256=?', [(uid, x) for x in unused])
-        return unused
+    def collect_report(self, uid, candidates=None):
+        # Unlink only after the new index has been fsynced and atomically installed (prune).
+        # Files uploaded within FILE_GRACE stay: another window may be about to use them.
+        unused, recent = self.unused_files(self.db.conn, uid, candidates)
+        self.db.conn.executemany('DELETE FROM research_files WHERE user_id=? AND sha256=?', [(uid, x) for x in unused])
+        return {'removed': unused, 'kept': len(recent)}
 
     def export(self, uid, root_id=None):
         # Preserve Omni's portable selection semantics without writing decrypted files.
@@ -573,7 +570,7 @@ def dispatch(store, uid, method, path, params, headers, body):
         check_archive(body, backup=True)
         return answer(store.restore(uid, body, overwrite=params.get('overwrite') == '1'))
     if path == 'collect' and method == 'POST':
-        return answer({'removed': store.collect(uid)})
+        return answer(store.collect_report(uid))
     raise Problem('not_found', 404)
 
 
