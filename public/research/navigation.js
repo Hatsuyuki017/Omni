@@ -1,5 +1,5 @@
 // Both hosts replace #view on every route. Keep the bar next to it so focus,
-// horizontal scroll and the search field survive a switch, even on a slow load.
+// the active tab and the search field survive a switch, even on a slow load.
 export function createResearchNavigation(t, experimentsHref) {
   const sections = [
     ['overview', '科研总览', 'Overview'], ['library', '文献库', 'Library'], ['notes', '阅读笔记', 'Notes'],
@@ -48,13 +48,8 @@ export function createResearchNavigation(t, experimentsHref) {
         const title = linked ? t('关联实验', 'Linked runs') : t('实验监控', 'Experiments');
         if (tab.textContent !== title) tab.textContent = title;
       }
-      if (tab.dataset.section !== section) tab.removeAttribute('aria-current');
-      else {
-        tab.setAttribute('aria-current', 'page');
-        const bounds = bar.getBoundingClientRect(), rect = tab.getBoundingClientRect();
-        if (rect.left < bounds.left) bar.scrollLeft += rect.left - bounds.left;
-        if (rect.right > bounds.right) bar.scrollLeft += rect.right - bounds.right;
-      }
+      if (tab.dataset.section === section) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
     }
   };
 }
