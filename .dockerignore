@@ -1,0 +1,13 @@
+*
+!cloud/
+!cloud-test/
+!public/
+!environments/
+!tools/
+**/.env*
+**/*.sqlite*
+**/*.db*
+**/*.key
+**/*.pem
+**/.DS_Store
+**/__pycache__

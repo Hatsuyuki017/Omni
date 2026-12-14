@@ -22,7 +22,7 @@ class EnvironmentTests(unittest.TestCase):
             ("test", "outlook", "preserve"),
             ("development", "mail", "preserve"),
             ("development", "APP_ORIGIN", "http://0.0.0.0:8788"),
-            ("production", "APP_ORIGIN", "https://omni-test.invalid"),
+            ("production", "APP_ORIGIN", "https://omni-test-hatsuyuki017.onrender.com"),
             ("production", "DATA_DIR", "/tmp/data"),
         ]:
             with self.subTest(stage=stage, field=field):

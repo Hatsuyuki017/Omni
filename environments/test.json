@@ -5,8 +5,8 @@
   "mail": "disabled",
   "outlook": "disabled",
   "env": {
-    "APP_ORIGIN": "https://omni-test.invalid",
-    "PUBLIC_API_ORIGIN": "https://omni-test.invalid",
-    "DATA_DIR": "/data"
+    "APP_ORIGIN": "https://omni-test-hatsuyuki017.onrender.com",
+    "PUBLIC_API_ORIGIN": "https://omni-test-hatsuyuki017.onrender.com",
+    "DATA_DIR": "/var/omni-test"
   }
 }

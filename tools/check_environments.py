@@ -47,11 +47,12 @@ def validate(profiles):
             require(profile["volume"] == "temporary-per-run" and profile["secretScope"] == "ephemeral",
                     "development: use temporary storage and keys")
         else:
-            # Render mounts each service's own disk at the same container path.
-            require(env["DATA_DIR"] == "/data", f"{name}: expected a dedicated /data mount")
+            # Keep the test disk on its own mount, distinct from the legacy service.
+            mount = "/var/omni-test" if name == "test" else "/data"
+            require(env["DATA_DIR"] == mount, f"{name}: incorrect mount path")
             if name == "test":
-                require(env["APP_ORIGIN"] == env["PUBLIC_API_ORIGIN"] == "https://omni-test.invalid",
-                        "test: keep the reserved placeholder until provisioning")
+                require(env["APP_ORIGIN"] == env["PUBLIC_API_ORIGIN"] == "https://omni-test-hatsuyuki017.onrender.com",
+                        "test: both origins must match the dedicated test host")
                 require(profile["volume"] == profile["secretScope"] == "omni-test",
                         "test: use separate test storage and secrets")
             else:
