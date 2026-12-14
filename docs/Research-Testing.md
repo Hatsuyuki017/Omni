@@ -13,9 +13,12 @@ node --test tests/research-bibtex.test.mjs
 npm i --no-save playwright linkedom      # 浏览器测试需要 Playwright 和 Google Chrome
 export QL_TEST_DOM="$PWD/node_modules/linkedom/worker.js"   # 练习草稿的 DOM 测试
 node --test --test-concurrency=1 tests/research.cjs
+node --test --test-concurrency=1 tests/research-*.cjs   # 2026-12-14 修复新增的浏览器测试
 ```
 
-没有 `public/vendor/pyodide/` 时，浏览器测试跳过 Notebook 步骤，其余照常运行。调试时设置 `RS_DEBUG=<目录>`，失败处会保存截图。测试用 PDF 由 [tests/make_pdf.py](../tests/make_pdf.py) 现场生成：十页带文字层和目录的合成论文（第 7 页有供高亮的句子，目录项 Results 指向第 7 页），或无文字层的「扫描件」。
+云端研究后端测试需要 Python ≥ 3.11 并装有 `cryptography`。`.ipynb` 校验需要 `nbformat`，设置 `OMNI_REQUIRE_NBFORMAT=1` 后缺少时直接失败。`tests/research-notebook.cjs` 不会跳过，没有 Pyodide 时直接失败。完整命令和结果见[回归测试](Research-Regression-Testing.md)。
+
+没有 `public/vendor/pyodide/` 时，`research.cjs` 会跳过 Notebook 步骤，其余照常运行。调试时设置 `RS_DEBUG=<目录>`，失败处会保存截图。测试用 PDF 由 [tests/make_pdf.py](../tests/make_pdf.py) 现场生成：十页带文字层和目录的合成论文（第 7 页有供高亮的句子，目录项 Results 指向第 7 页），或无文字层的「扫描件」。
 
 ## 覆盖范围
 
@@ -45,11 +48,29 @@ node --test --test-concurrency=1 tests/research.cjs
 5. **同名文献与其他格式**：重复导入同名 PDF 时选择「仍然新建」，第一篇的笔记不出现在第二篇；Goodnotes 批注版作为新版本保存并与原件并排对照；无文字层的扫描件可按页阅读，搜索提示无结果；导入 .ipynb 不自动运行。
 6. **分类、检索与实验数据**：新建研究项目并批量加入文献，按项目、状态、DOI 组合筛选；PDF 目录跳到第 7 页，全文搜索命中第 7 页并标出结果；用空白模板为同一篇文献新建第二份笔记；Notebook 上传 CSV 到 `/data/`，Pandas 读取并把结果写入 `results/`，5 秒时限终止死循环，时限、数据来源和依赖版本随 Notebook 保存；笔记中的链接打开对应 Notebook。
 
+### 2026-12-14 修复新增
+
+| 文件 | 内容 |
+| --- | --- |
+| `tests/research-autosave.test.mjs` | 自动保存器：放弃旧稿、冲突期间不发请求、换账号停止、重试 |
+| `tests/research-conflict.cjs` | 双窗口：载入新版本、覆盖与副本、关闭窗口后冲突仍在、笔迹合并 |
+| `tests/research-reader.cjs` | 分屏选择关联的 Markdown 并写入摘录；阅读器各项控件 |
+| `tests/research-library.cjs` | BibTeX 判重与审阅；全局搜索；上传失败回滚；分段续传、取消、去重、存储面板 |
+| `tests/research-notebook.cjs` | 运行中保存（刷新、切页、退出登录、完成）；ipynb 附件；输出上限与超时 |
+| `tests/research-ink.cjs` | 局部擦除、撤销重做、套索缩放、合成笔事件的压感与防误触（非实机）、批注版 PDF |
+| `tests/test_ipynb_roundtrip.py` | ipynb 往返与 nbformat 校验 |
+| `tests/research-service.test.mjs` | `service.mjs` 透传并约束容量变量 |
+| Quiz `tests/browser/research.e2e.mjs`、`research-flow.e2e.mjs` | 云端宿主中的下载次数、练习隔离，以及全流程验收 |
+
 ### 回归
 
 现有测试全部保留并通过：账户、外观、日历、总览、刷题、Blog 草稿（`tests/*.cjs`、`tests/quiz-*.test.mjs`、`tests/test_*.py`）。
 
-## 最近一次结果（2026-12-14，macOS，Chrome，Node 26，Python 3.9）
+## 最近一次结果
+
+2026-12-14 修复后的结果见[回归测试](Research-Regression-Testing.md)：Python 50 项、云端后端 20 项、浏览器 33 项通过，Quiz 完整 CI 通过，云端浏览器测试 6 项通过。
+
+### 修复前（2026-12-14，macOS，Chrome，Node 26，Python 3.9）
 
 | 套件 | 结果 |
 | --- | --- |
@@ -61,7 +82,7 @@ node --test --test-concurrency=1 tests/research.cjs
 
 ## 未自动化的项目
 
-- 真实 Apple Pencil 压感、掌托防误触和 iPadOS 系统共享面板：需要在 iPad 上人工检查。测试使用鼠标事件，压力取默认值。
+- 真实 Apple Pencil 压感、掌托防误触和 iPadOS 系统共享面板：需要在 iPad 上人工检查。`research-ink.cjs` 用合成的 pen 和 touch 事件验证逻辑，不算实机验收。
 - 发送到 Goodnotes 后在 Goodnotes 中续写同一份笔迹：依赖 Goodnotes 应用本身。
 - Crossref/arXiv 在线查询与 arXiv PDF 下载：测试只验证解析逻辑，不访问外网。
 - 超过 100 MB 的大 PDF 性能：本机接口支持 512 MB 和分段读取，尚未做压力测试。
