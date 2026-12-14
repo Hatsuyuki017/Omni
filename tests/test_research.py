@@ -303,6 +303,26 @@ class ResearchTests(unittest.TestCase):
             self.assertEqual([h["id"] for h in hits], ["nb-search0001"])
         self.assertGreaterEqual(SCHEMA_VERSION, 2)
 
+    def test_search_index_never_blocks_saving_or_reading(self):
+        """P0-01: the index is derived data. With no room for an item's text the item is still
+        saved, readable and exported, found by title, and the gap is reported."""
+        store = self.http.research
+        original = type(store).INDEX_CEILING
+        self.addCleanup(setattr, type(store), "INDEX_CEILING", original)
+        type(store).INDEX_CEILING = 1  # no room at all for full text
+        big = {"kind": "note", "title": "Gap note", "body": {"text": "zebra crossing " * 2000}, "version": 0}
+        self.call("/api/research/items/note-gap0001", self.owner, big, method="PUT")
+        self.assertEqual(self.call("/api/research/items/note-gap0001", self.owner)[0]["body"], big["body"])
+        self.assertEqual(self.call("/api/research/search?q=zebra", self.owner)[0], [])
+        self.assertEqual([h["id"] for h in self.call("/api/research/search?q=Gap%20note", self.owner)[0]], ["note-gap0001"])
+        state = self.call("/api/research/search/state", self.owner)[0]
+        self.assertEqual(state, {"missing": 1, "complete": False})
+        self.assertEqual(self.call("/api/research/items", self.owner)[0]["search"], state)
+        self.assertEqual(self.call("/api/research/search/state", self.member)[0]["missing"], 0)
+        type(store).INDEX_CEILING = None  # room again: rebuilding indexes the full text
+        self.assertEqual(self.call("/api/research/search/rebuild", self.owner, {})[0], {"missing": 0, "complete": True})
+        self.assertEqual([h["id"] for h in self.call("/api/research/search?q=zebra", self.owner)[0]], ["note-gap0001"])
+
     def test_usage_reports_limits_and_use(self):
         usage = self.call("/api/research/usage", self.owner)[0]
         self.assertEqual((usage["file_limit"], usage["files_used"], usage["files"]), (MAX_FILE, 0, 0))

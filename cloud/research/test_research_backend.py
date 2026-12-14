@@ -392,6 +392,78 @@ class ResearchSearchAndUpgradeTests(unittest.TestCase):
             self.call('import', 'POST', changed.getvalue(), user=B, headers=ctype, status=status)
 
 
+class LegacyLibraryUpgradeTests(unittest.TestCase):
+    """P0-01 (PR #2 review): a 6 MiB library written by the 4d27706 backend (22 notebooks with
+    ~250 KiB of code each, see fixtures/make_legacy_library.py) used to answer 507 to the list
+    and the backup after the search index was rebuilt. The library must stay readable and
+    exportable, and the index must not use the room the user's own data needs."""
+    setUp, call, upload = ResearchBackendTests.setUp, ResearchBackendTests.call, ResearchBackendTests.upload
+    account_index, edit_index = ResearchSearchAndUpgradeTests.account_index, ResearchSearchAndUpgradeTests.edit_index
+
+    def install_legacy(self, user=A):
+        import gzip, sqlite3
+        image = gzip.decompress((Path(__file__).parent / 'fixtures' / 'legacy-schema1-notebooks.sqlite.gz').read_bytes())
+        conn = sqlite3.connect(':memory:')
+        conn.deserialize(image)
+        conn.row_factory = sqlite3.Row
+        self.assertEqual(conn.execute("SELECT value FROM research_meta WHERE key='schema'").fetchone()[0], '1')
+        original = {r['id']: (r['version'], json.loads(r['body'])) for r in conn.execute(
+            'SELECT id, version, body FROM research_items')}
+        conn.execute('UPDATE accounts SET id=?', (user,))
+        conn.execute('UPDATE research_items SET user_id=?', (user,))
+        conn.execute('UPDATE research_fts SET user_id=?', (user,))
+        conn.commit()
+        vault = self.account_index(user)
+        vault.root.mkdir(parents=True, exist_ok=True)
+        (vault.root / 'research').mkdir(exist_ok=True)
+        vault.write(vault.index, b'index', conn.serialize())
+        conn.close()
+        return original
+
+    def assert_same(self, original, user=A):
+        listed = {i['id']: i for i in self.call('items', user=user)['items']}
+        self.assertEqual(set(listed), set(original))
+        for item_id, (version, body) in original.items():
+            item = self.call('items/' + item_id, user=user)
+            self.assertEqual((item['version'], item['body']), (version, body), item_id)
+
+    def test_legacy_library_opens_exports_restores_and_stays_writable(self):
+        original = self.install_legacy()
+        self.assertEqual(len(original), 23)
+        # The list and the backup work (they answered 507 quota before the fix).
+        listing = self.call('items')
+        self.assertEqual(listing['schema'], backend.SCHEMA_VERSION)
+        archive = self.call('export')
+        self.assertEqual(archive[:2], b'PK')
+        self.assert_same(original)
+        # The upgrade was kept and is not repeated: the next process opens schema 3 directly.
+        schema = lambda conn: conn.execute("SELECT value FROM research_meta WHERE key='schema'").fetchone()[0]
+        self.assertEqual(self.edit_index(A, schema), str(backend.SCHEMA_VERSION))
+        self.assertEqual(self.call('items', child=True)['schema'], backend.SCHEMA_VERSION)
+        # The index stayed under its ceiling; what did not fit is reported and findable by title.
+        size = lambda conn: conn.execute('PRAGMA page_count').fetchone()[0] * conn.execute('PRAGMA page_size').fetchone()[0]
+        self.assertLessEqual(self.edit_index(A, size), backend.DB_LIMIT)
+        state = self.call('search/state')
+        self.assertEqual(state, listing['search'])
+        self.assertGreater(state['missing'], 0)
+        self.assertLess(state['missing'], 22, 'notebooks that fit stay fully searchable')
+        self.assertEqual([h['id'] for h in self.call('search?q=' + 'Krill swarms')], ['note-legacy01'])
+        self.assertEqual(len([h for h in self.call('search?q=Legacy notebook') if h['kind'] == 'notebook']), 22)
+        self.assertTrue(any(h['kind'] == 'notebook' for h in self.call('search?q=v_5000 = 25000000')))
+        # The library still accepts new work (the index left room for it).
+        self.call('items/note-after001', 'PUT', {'version': 0, 'kind': 'note', 'title': 'After upgrade',
+                                                 'body': {'text': 'written after the upgrade ' + 'x' * 200000}})
+        self.call('items/note-after001')
+        # The backup restores into a blank account with every item and body unchanged.
+        self.call('import', 'POST', archive, user=B, headers={'content-type': 'application/zip'})
+        self.assert_same(original, user=B)
+        self.assertEqual(self.call('items', user=B, child=True)['schema'], backend.SCHEMA_VERSION)
+        # Rebuilding on request is safe and keeps everything readable.
+        # (the new 200 KiB note takes some of the room, so at least as many items are title-only).
+        self.assertGreaterEqual(self.call('search/rebuild', 'POST', {})['missing'], state['missing'])
+        self.assert_same({**original, 'note-after001': (1, self.call('items/note-after001')['body'])})
+
+
 class ResearchUploadTests(unittest.TestCase):
     setUp, call, upload = ResearchBackendTests.setUp, ResearchBackendTests.call, ResearchBackendTests.upload
     account_index = ResearchSearchAndUpgradeTests.account_index

@@ -49,6 +49,7 @@ export async function load(force = false) {
   state.loaded = call('items').then(data => {
     state.items = new Map(data.items.map(i => [i.id, i]));
     state.links = data.links;
+    state.search = data.search || { missing: 0, complete: true };
     emit({ type: 'load' });
     return state;
   }).catch(error => { state.loaded = null; throw error; });

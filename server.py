@@ -340,6 +340,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "search" and method == "GET":
             kinds = set(params["kinds"].split(",")) if params.get("kinds") else None
             return self.reply(store.search(uid, params.get("q", ""), kinds))
+        if path == "search/state" and method == "GET":
+            return self.reply(store.search_state(uid))
+        if path == "search/rebuild" and method == "POST":
+            return self.reply(store.rebuild_search(uid))
         if path == "usage" and method == "GET":
             return self.reply(store.usage(uid))
         if path == "files" and method == "GET":

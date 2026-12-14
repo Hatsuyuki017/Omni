@@ -41,8 +41,8 @@ function storagePanel(usage, files) {
 }
 
 export async function manageView(root) {
-  const [trash, usage, files] = await Promise.all([R.call('items?trash=1').catch(() => ({ items: [] })),
-    R.call('usage').catch(() => null), R.call('files').catch(() => [])]);
+  const [trash, usage, files, search] = await Promise.all([R.call('items?trash=1').catch(() => ({ items: [] })),
+    R.call('usage').catch(() => null), R.call('files').catch(() => []), R.call('search/state').catch(() => null)]);
   const trashed = new Set(trash.items.map(i => i.id));
   const tops = trash.items.filter(i => !trashed.has(i.parent));
   const templates = R.items('template');
@@ -67,6 +67,10 @@ export async function manageView(root) {
       <p class="panel__note">${t('单篇文献的备份在文献信息页。资料只保存在这台 Mac，本机私人文件不会自动上传。', 'Per-paper backups are on each paper’s details page. Data stays on this Mac; nothing private is uploaded automatically.')}</p>
     </section>
     ${storagePanel(usage, files)}
+    ${search && !search.complete ? `<section class="panel rs-search-index"><header class="panel__head"><h4 class="panel__title">${t('搜索索引', 'Search index')}</h4><span class="spacer"></span>
+      <button class="btn btn--sm" data-act="rebuild-search">${t('重新编入索引', 'Rebuild the index')}</button></header>
+      <p class="panel__note">${t(`为保证资料本身有足够空间，${search.missing} 个条目的正文没有编入搜索，只能按标题找到。资料完整，可正常打开、编辑和备份。删除不需要的条目或历史后可重新编入。`,
+        `To keep room for your data, the text of ${search.missing} item(s) is not in the search index; they are found by title only. The items are complete and can be opened, edited and backed up. Free some space, then rebuild the index.`)}</p></section>` : ''}
     <section class="panel"><header class="panel__head"><h4 class="panel__title">${t('回收站', 'Trash')}</h4><span class="spacer"></span>
       <button class="btn btn--sm" data-act="collect">${t('清理未使用的文件', 'Remove unused files')}</button></header>
       ${tops.map(i => `<div class="read-row"><span class="tag">${KIND()[i.kind] || i.kind}</span><span class="read-title">${esc(i.title || t('未命名', 'Untitled'))}
@@ -100,6 +104,12 @@ export async function manageView(root) {
       if (b.dataset.restore) { await R.restore(b.dataset.restore); toast(t('已恢复', 'Restored')); location.reload(); }
       if (b.dataset.purge && await confirmAction(t('永久删除后无法恢复，包括其笔记、标注和附件记录。确定？', 'This cannot be undone and includes its notes, annotations and file records. Continue?'), t('永久删除', 'Delete forever'))) {
         await R.purge(b.dataset.purge); location.reload();
+      }
+      if (b.dataset.act === 'rebuild-search') {
+        const result = await R.call('search/rebuild', { method: 'POST', json: {} });
+        toast(result.complete ? t('搜索索引已完整', 'The search index is complete')
+          : t(`仍有 ${result.missing} 个条目只能按标题搜索`, `${result.missing} item(s) are still found by title only`));
+        await R.load(true);
       }
       if (b.dataset.act === 'collect') {
         const result = await R.call('collect', { method: 'POST', json: {} });

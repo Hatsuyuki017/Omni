@@ -87,18 +87,77 @@ CREATE VIRTUAL TABLE IF NOT EXISTS research_fts USING fts5(
 
 
 
-def rebuild_search_index(db):
-    """Re-extract the search text of every item of every account. Safe to run any number of times."""
-    rows = db.execute("SELECT user_id, id, kind, title, body FROM research_items").fetchall()
-    db.execute("DELETE FROM research_fts")
-    for row in rows:
+# The search index is derived data: it can always be rebuilt from research_items. It must
+# never make the library itself unreadable, so it is written inside savepoints and kept under
+# a size ceiling (cloud libraries live in a fixed-size database). An item whose text does not
+# fit is indexed by title only and listed in research_search_gaps; search reports the gap and
+# the full text is indexed again when the item is saved or the index is rebuilt with room.
+SEARCH_GAPS = """CREATE TABLE IF NOT EXISTS research_search_gaps (
+  user_id TEXT NOT NULL, id TEXT NOT NULL, reason TEXT NOT NULL, PRIMARY KEY (user_id, id))"""
+
+
+def _db_bytes(db):
+    """Bytes of the database file in use (free pages excluded)."""
+    page = db.execute("PRAGMA page_size").fetchone()[0]
+    return (db.execute("PRAGMA page_count").fetchone()[0] - db.execute("PRAGMA freelist_count").fetchone()[0]) * page
+
+
+def _full(exc):
+    return getattr(exc, "sqlite_errorcode", None) == 13 or "full" in str(exc)
+
+
+def index_text(db, uid, item_id, kind, title, text, ceiling=None):
+    """(Re)index one item. Returns True when its full text is searchable, False when only its title is."""
+    db.execute("DELETE FROM research_fts WHERE user_id=? AND id=?", (uid, item_id))
+    db.execute("DELETE FROM research_search_gaps WHERE user_id=? AND id=?", (uid, item_id))
+    insert = "INSERT INTO research_fts(user_id,id,kind,title,content) VALUES(?,?,?,?,?)"
+    if not ceiling or _db_bytes(db) < ceiling:
+        db.execute("SAVEPOINT search_item")
+        try:
+            db.execute(insert, (uid, item_id, kind, title, text))
+            if not ceiling or _db_bytes(db) <= ceiling:
+                db.execute("RELEASE search_item")
+                return True
+        except sqlite3.OperationalError as exc:
+            if not _full(exc):
+                db.execute("ROLLBACK TO search_item")
+                db.execute("RELEASE search_item")
+                raise
+        db.execute("ROLLBACK TO search_item")
+        db.execute("RELEASE search_item")
+    # No room for the full text: keep the item findable by title and record the gap.
+    db.execute("SAVEPOINT search_title")
+    try:
+        db.execute(insert, (uid, item_id, kind, title, ""))
+        db.execute("INSERT OR REPLACE INTO research_search_gaps VALUES(?,?,?)", (uid, item_id, "space"))
+        db.execute("RELEASE search_title")
+    except sqlite3.OperationalError as exc:
+        db.execute("ROLLBACK TO search_title")
+        db.execute("RELEASE search_title")
+        if not _full(exc):
+            raise
+    return False
+
+
+def rebuild_search_index(db, ceiling=None, uid=None):
+    """Re-extract the search text of every item (of one account, or all). Safe to run any number
+    of times; never fails for lack of space. Small items first, so the most items stay searchable."""
+    db.execute(SEARCH_GAPS)
+    scope, args = ("WHERE user_id=?", (uid,)) if uid else ("", ())
+    db.execute(f"DELETE FROM research_fts {scope}", args)
+    db.execute(f"DELETE FROM research_search_gaps {scope}", args)
+    rows = db.execute(f"SELECT user_id, id, kind, title, body FROM research_items {scope}"
+                      " ORDER BY length(body), id", args)
+    missing = 0
+    for row in rows.fetchall():
         try:
             body = json.loads(row["body"])
         except ValueError:
             body = {}
-        db.execute("INSERT INTO research_fts(user_id,id,kind,title,content) VALUES(?,?,?,?,?)",
-                   (row["user_id"], row["id"], row["kind"], row["title"],
-                    text_of(row["kind"], row["title"], body if isinstance(body, dict) else {})))
+        text = text_of(row["kind"], row["title"], body if isinstance(body, dict) else {})
+        if not index_text(db, row["user_id"], row["id"], row["kind"], row["title"], text, ceiling):
+            missing += 1
+    return missing
 
 
 UPLOADS = """
@@ -228,6 +287,12 @@ def links_of(body):
 
 
 class Research:
+    # Largest database size (bytes) the search index may grow it to; None: no ceiling.
+    INDEX_CEILING = None
+    # Migrations that only rebuild derived data. They run with the index ceiling and never
+    # block opening a library; the others must succeed or the whole upgrade is rolled back.
+    DERIVED = {2}
+
     def __init__(self, database):
         self.db = database
         self.files_root = database.root / "research"
@@ -239,10 +304,13 @@ class Research:
             current = int(row["value"]) if row else 0
             if current > SCHEMA_VERSION:
                 raise RuntimeError("Omni research schema is newer than this program")
+            db.execute(SEARCH_GAPS)
             for version in sorted(MIGRATIONS):
                 if version > current:
                     step = MIGRATIONS[version]
-                    if callable(step):
+                    if version in self.DERIVED:
+                        step(db, self.INDEX_CEILING)
+                    elif callable(step):
                         step(db)
                     else:
                         for statement in step.split(";\n"):
@@ -276,7 +344,8 @@ class Research:
                               " ORDER BY updated_at DESC", (uid, 0 if trash else 1)).fetchall()
             links = db.execute("SELECT src, dst FROM research_links WHERE user_id=?", (uid,)).fetchall()
         return {"items": [self._row(r, False) for r in rows],
-                "links": [[r["src"], r["dst"]] for r in links], "schema": SCHEMA_VERSION}
+                "links": [[r["src"], r["dst"]] for r in links], "schema": SCHEMA_VERSION,
+                "search": self.search_state(uid)}
 
     def get(self, uid, item_id):
         with self.db.connect() as db:
@@ -347,11 +416,8 @@ class Research:
             self._index(db, uid, item_id, kind, title, json.loads(raw), links)
         return {"id": item_id, "version": version + 1, "updated": stamp}
 
-    @staticmethod
-    def _index(db, uid, item_id, kind, title, body, links):
-        db.execute("DELETE FROM research_fts WHERE user_id=? AND id=?", (uid, item_id))
-        db.execute("INSERT INTO research_fts(user_id,id,kind,title,content) VALUES(?,?,?,?,?)",
-                   (uid, item_id, kind, title, text_of(kind, title, body)))
+    def _index(self, db, uid, item_id, kind, title, body, links):
+        index_text(db, uid, item_id, kind, title, text_of(kind, title, body), self.INDEX_CEILING)
         db.execute("DELETE FROM research_links WHERE user_id=? AND src=?", (uid, item_id))
         db.executemany("INSERT OR IGNORE INTO research_links VALUES(?,?,?)", [(uid, item_id, x) for x in links])
 
@@ -391,6 +457,7 @@ class Research:
             ids = self._subtree(db, uid, item_id)
             marks = ",".join("?" * len(ids))
             db.execute(f"DELETE FROM research_fts WHERE user_id=? AND id IN ({marks})", (uid, *ids))
+            db.execute(f"DELETE FROM research_search_gaps WHERE user_id=? AND id IN ({marks})", (uid, *ids))
             db.execute(f"DELETE FROM research_positions WHERE user_id=? AND target IN ({marks})", (uid, *ids))
             db.execute(f"DELETE FROM research_items WHERE user_id=? AND id IN ({marks})", (uid, *ids))
         self.collect(uid)
@@ -449,6 +516,20 @@ class Research:
                        FROM research_fts f JOIN research_items i ON i.user_id=f.user_id AND i.id=f.id
                        WHERE {" AND ".join(where)} {"ORDER BY rank" if long else ""} LIMIT 100""", args).fetchall()
         return [{"id": r["id"], "kind": r["kind"], "title": r["title"], "snippet": r["snip"]} for r in rows]
+
+    def search_state(self, uid):
+        """How complete the search index is: items indexed by title only, for lack of space."""
+        with self.db.connect() as db:
+            missing = db.execute("SELECT count(*) FROM research_search_gaps g JOIN research_items i"
+                                 " ON i.user_id=g.user_id AND i.id=g.id WHERE g.user_id=? AND i.deleted_at IS NULL",
+                                 (uid,)).fetchone()[0]
+        return {"missing": missing, "complete": missing == 0}
+
+    def rebuild_search(self, uid):
+        """Rebuild one account's index now (for example after freeing space)."""
+        with self.db.connect(write=True) as db:
+            rebuild_search_index(db, self.INDEX_CEILING, uid)
+        return self.search_state(uid)
 
     def usage(self, uid):
         """Stored attachment bytes and the limits that apply to this account (None: no limit)."""

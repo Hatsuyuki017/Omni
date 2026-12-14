@@ -269,6 +269,10 @@ class AccountDB:
 
 
 class PrivateResearch(Research):
+    # The index may grow the 16 MiB database to 60%: the rest stays free for the user's own
+    # items and history. Items beyond that are found by title until there is room again.
+    INDEX_CEILING = int(DB_LIMIT * 0.6)
+
     def __init__(self, database):
         super().__init__(database)
         self.objects = VaultObjects(database.vault)
@@ -519,6 +523,10 @@ def dispatch(store, uid, method, path, params, headers, body):
     if path == 'search' and method == 'GET':
         kinds = set(params['kinds'].split(',')) if params.get('kinds') else None
         return answer(store.search(uid, params.get('q', ''), kinds))
+    if path == 'search/state' and method == 'GET':
+        return answer(store.search_state(uid))
+    if path == 'search/rebuild' and method == 'POST':
+        return answer(store.rebuild_search(uid))
     if path == 'usage' and method == 'GET':
         return answer(store.usage(uid))
     if path == 'files' and method == 'GET':
