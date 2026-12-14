@@ -41,6 +41,7 @@ async function request(path, body, status = 200, method = body ? "POST" : "GET")
       init.body = JSON.stringify(body);
     }
   }
+  if (init.body) headers['content-length']=String(Buffer.byteLength(init.body.toString()));
   const res = await app.fetch(new Request(origin + path, init));
   assert.equal(res.status, status, path);
   return res;

@@ -12,7 +12,7 @@ from assemble_research import assemble
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-QUIZ = 'ab39f182fa38d8bccabadeeeb158858160df0b62'
+QUIZ = '0f60397abcc86d348227a4aab3dcae81220214d5'
 PARTS = ('LICENSE', 'index.html', 'js', 'css', 'banks', 'templates', 'vendor', 'server')
 
 
