@@ -37,7 +37,8 @@ test('real banks, graded progress, palette preview, language and type preference
   await page.locator('[data-font=hei].is-on').waitFor();
   await page.locator('html[data-palette="turing"]').waitFor();
   await tab(page, 'quiz');
-  await q.locator('#viewTitle').waitFor();
+  // The title is present before the quiz-ready handshake applies the saved font.
+  await q.locator('html[data-omni-font="hei"] #viewTitle').waitFor();
   assert.match(await q.locator('html').evaluate(el=>el.style.getPropertyValue('--display')),/Work Sans/);
   await page.locator('[data-lang=en]').click();
   await q.getByText('Banks', {exact:true}).first().waitFor();

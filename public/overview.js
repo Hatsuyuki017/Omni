@@ -40,7 +40,16 @@ function courseData() {
   const stats = saved('quiz-ledger.stats.v1', {});
   const sem = saved('quiz-ledger.prefs.v1', {}).semester || catalog?.default_semester;
   const term = catalog?.semesters.find(s => s.id === sem) || catalog?.semesters[0];
-  return (term?.courses || []).map(course => {
+  const banks = sem === 'local-banks' && saved('quiz-ledger.banks.v1', []);
+  const imported = Array.isArray(banks) && banks.filter(b => b?.course && typeof b.id === 'string' &&
+    Array.isArray(b.questions) && b.questions.length).map(b => {
+    const counts = {};
+    for (const q of b.questions) {
+      if (QL.types.get(q?.type)) counts[q.type] = (counts[q.type] || 0) + 1;
+    }
+    return {id:b.id,code:b.course.code,title:b.course.title,counts,local:true};
+  });
+  return (imported?.length ? imported : term?.courses || []).map(course => {
     const rows = Object.entries(stats).filter(([key, s]) => key.startsWith(course.id+':') && s.a > 0);
     const total = Object.values(course.counts).reduce((a,b) => a+b, 0);
     const attempts = rows.reduce((n,[,s]) => n+s.a, 0);
@@ -176,7 +185,7 @@ export function overview(keep = false) {
         </div>
       </div>
       <div class="tiles">
-        ${tile('#/quiz/home', t('课程','Courses'), courses.length, t('本学期','This semester'))}
+        ${tile('#/quiz/home', t('课程','Courses'), courses.length, courses[0]?.local ? t('我的题库','My banks') : t('本学期','This semester'))}
         ${tile('#/quiz/home', QL.t('home.total'), total, t('当前题库','Current banks'))}
         ${tile('#/quiz/stats', QL.t('home.attempted'), solved, QL.t('home.ofTotal', {p:total ? Math.round(100*solved/total) : 0}))}
         ${tile('#/quiz/wrong', t('错题','Mistakes'), wrong, t('查看错题集','Review mistakes'))}

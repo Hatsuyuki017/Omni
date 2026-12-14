@@ -40,12 +40,18 @@ python3 tools/sync.py --notes
 
 ## 使用
 
+进入「刷题平台」，点击「导入题库 JSON」即可练习[包含 11 种题型的示例](public/apps/quiz/templates/all-types.zh.json)。本机账户的「我的题库」独立于练习备份。移除题库会保留历史记录和笔记，重新导入时沿用相同的题库 ID 和题号即可关联。
+
+在制题页打开「题目模板」，可保存并复用默认题干、选项、答案、必填项和评分规则。将每道题加入题库后下载 JSON。考研等通用题库填写 `course.scope` 为 `general`，学校和学期可留空，考试年份 `course.year` 选填。
+
+翻题自动保存草稿。选择单题提交可立即查看解析，结束本轮会统一提交草稿。简答、论述及无法自动确认的填空或计算答案可对照参考答案自评。数值默认精确比较，近似题需单独配置绝对或相对容差。
+
 | 选项卡 | 内容 |
 | --- | --- |
 | [总览](http://127.0.0.1:4173/#/overview) | 由上至下依次为日程、重要邮件、学习记录和刷题。选日期编辑计划，点击邮件标题打开 Outlook 中的原信。 |
 | [个人主页](http://127.0.0.1:4173/#/profile) | [Homepage](https://github.com/Hatsuyuki017/Homepage) 的双语学术主页及原有配色、字体和研究内容。 |
 | [日历](http://127.0.0.1:4173/#/calendar) | [Stylish-Calendar](https://github.com/Hatsuyuki017/Stylish-Calendar) 的日、周、月视图、热力图、统计、分类、配色与设置。 |
-| [刷题平台](http://127.0.0.1:4173/#/quiz) | [Quizzz](https://github.com/Hatsuyuki017/Quizzz) 题库、公式和图形、练习、笔记、错题集、统计、记录及备份。 |
+| [刷题平台](http://127.0.0.1:4173/#/quiz) | [Quizzz](https://github.com/Hatsuyuki017/Quizzz) 题库、公式和图形、自动保存草稿、统一交卷、错题集、笔记、统计、模板及备份。 |
 | [Blog](http://127.0.0.1:4173/#/learning/blog) | 「学习记录与反思」下的 Markdown 写作与公式预览。草稿自动保存，可以导出单篇 Markdown 或备份全部文章与草稿。 |
 | [会议记录](http://127.0.0.1:4173/#/learning/conference) | 「学习记录与反思」下的 [NeurIPS 2026](https://github.com/Hatsuyuki017/NeurIPS26)，从本机私有副本的目录页读取笔记与中英文入口，包含参会手册。 |
 | [配色](http://127.0.0.1:4173/#/palette) 与 [字体](http://127.0.0.1:4173/#/fonts) | 保留 Quizzz 的 241 套配色和预览，简体中文和 English 各有四套字体组合。主页、日历、题库、Blog、会议笔记和手册均跟随 Omni，同一账户的其他窗口也会更新。 |
@@ -77,12 +83,13 @@ python3 tools/sync.py --notes
 
 ## 维护与测试
 
-`tools/sync.py` 的 `REVISIONS` 固定四个来源版本。运行 `python3 tools/sync.py` 可从三个公开来源重新生成网页副本、集成改动和题量索引。升级时先更新对应的本机检出和版本号，核对集成改动后再运行。直接改动 `public/apps/` 中的副本可能在下次同步时被覆盖。Quizzz 的许可和字体许可随副本保留。
+`tools/sync.py` 的 `REVISIONS` 固定四个来源版本。运行 `python3 tools/sync.py` 可从三个公开来源重新生成网页副本、集成改动和题量索引。升级时先更新对应的本机检出和版本号，核对集成改动后再运行。刷题模块由本仓库维护。同步 Quizzz 时仅刷新内置题库、第三方依赖与许可，保留本地编辑器、作答逻辑及账号接入。其他应用的上游副本仍可能被覆盖。Quizzz 的许可和字体许可随副本保留。
 
 ```sh
 python3 -m unittest discover -s tests
 ./macos/build.sh --test
-node --test --test-concurrency=1 tests/accounts.cjs tests/appearance.cjs tests/calendar.cjs tests/omni.cjs
+node --test tests/quiz-*.test.mjs
+node --test --test-concurrency=1 tests/accounts.cjs tests/appearance.cjs tests/calendar.cjs tests/omni.cjs tests/quiz-*.cjs
 ```
 
 浏览器测试需要 Node.js、Playwright 和 Google Chrome，使用临时账簿与独立浏览器环境。网页日常运行不依赖这些工具。

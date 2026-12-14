@@ -17,7 +17,6 @@
           "counts": {
             "true_false": 132,
             "single_choice": 50,
-            "multiple_choice": 0,
             "fill_blank": 50
           }
         },
@@ -29,7 +28,6 @@
           "counts": {
             "true_false": 50,
             "single_choice": 50,
-            "multiple_choice": 0,
             "fill_blank": 50
           }
         },
@@ -41,7 +39,6 @@
           "counts": {
             "true_false": 50,
             "single_choice": 50,
-            "multiple_choice": 0,
             "fill_blank": 50
           }
         }
