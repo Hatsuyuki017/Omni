@@ -90,14 +90,15 @@
 
   /** Options of a choice or true/false question. st: stored answer or null; picks: current selection; freq: stats for the detail view. */
   function optionsHTML(q, st, picks, freq) {
-    var rows = q.type === 'true_false'
+    var mode = QL.types.get(q.type).mode;
+    var rows = mode === 'boolean'
       ? [{ label: 'T', html: t('tf.true') }, { label: 'F', html: t('tf.false') }]
       : q.options.map(function (o) { return { label: o.label, html: rich(o.text) }; });
-    var right = q.type === 'true_false' ? [q.answer ? 'T' : 'F'] : (q.type === 'single_choice' ? [q.answer] : q.answer);
+    var right = mode === 'boolean' ? [q.answer ? 'T' : 'F'] : (mode === 'single' ? [q.answer] : q.answer);
     var chosen = st ? st.picks : (picks || []);
     var reveal = !!st || !!freq;
     return '<div class="opts">' + rows.map(function (r) {
-      var cls = q.type === 'multiple_choice' ? ' opt--box' : '', mark = '';
+      var cls = mode === 'multiple' ? ' opt--box' : '', mark = '';
       if (reveal) {
         cls += ' is-done';
         if (right.indexOf(r.label) >= 0) { cls += ' is-ok'; mark = t('quiz.rightAnswer'); }
@@ -108,20 +109,8 @@
         var n = (freq.oc && freq.oc[r.label]) || 0, w = freq.a > 0 ? Math.round(n / freq.a * 100) : 0;
         tail = '<span class="opt__mark opt__freq"><i><b style="width:' + w + '%"></b></i>' + t('detail.freq', { n: n }) + '</span>';
       }
-      return '<button type="button" class="opt' + cls + '" data-act="pick" data-arg="' + h(r.label) + '">' +
+      return '<button type="button" class="opt' + cls + '" aria-pressed="' + (chosen.indexOf(r.label) >= 0) + '" data-act="pick" data-arg="' + h(r.label) + '">' +
         '<span class="opt__label">' + h(r.label) + '</span><span class="rich">' + r.html + '</span>' + tail + '</button>';
-    }).join('') + '</div>';
-  }
-
-  function fillsHTML(q, st, picks) {
-    return '<div class="fills">' + q.answer.map(function (ref, i) {
-      var n = '<span class="fill__n">' + (i + 1) + '</span>';
-      if (!st) {
-        return '<label class="fill">' + n + '<input type="text" id="blank-' + i + '" data-blank="' + i + '" autocomplete="off" autocapitalize="off" spellcheck="false" value="' +
-          h((picks && picks[i]) || '') + '" placeholder="' + t('quiz.blankHint', { n: i + 1 }) + '"></label>';
-      }
-      var yours = st.inputs ? '<div class="fill__yours">' + t('quiz.yours') + h(st.inputs[i] || '—') + '</div>' : '';
-      return '<div class="fill">' + n + '<div><div class="fill__ref"><span class="eyebrow">' + t('quiz.ref') + '</span><span class="rich">' + rich(ref) + '</span></div>' + yours + '</div></div>';
     }).join('') + '</div>';
   }
 
@@ -187,7 +176,7 @@
     var a = agg(ids), r = QL.quiz.round;
     var body = '<div class="pad stack">';
     if (r) {
-      body += '<div class="banner"><p>' + t('home.resume', { a: QL.quiz.answeredCount(), n: r.items.length }) + '</p>' +
+      body += '<div class="banner"><p>' + t('home.resume', Object.assign({ n: r.items.length }, QL.quiz.counts())) + '</p>' +
         '<a class="btn btn--solid" href="#quiz">' + t('home.resumeBtn') + '</a><button type="button" class="btn btn--ghost" data-act="end">' + t('home.endBtn') + '</button></div>';
     }
     body += '<div class="tiles">' + tile(t('home.total'), a.total, h(semLabel(sem))) +
@@ -195,12 +184,12 @@
       tile(t('home.accuracy'), pct(a.correct, a.attempts), t('home.attempts', { n: a.attempts })) +
       tile(t('home.wrong'), a.wrong, t('home.wrongRule')) + '</div>';
 
-    body += '<section class="panel"><div class="panel__head"><h3 class="panel__title">' + t('home.courses') + '</h3><span class="panel__note">' + t('home.coursesNote') + '</span></div><div class="courses">';
+    body += '<section class="panel"><div class="panel__head"><h3 class="panel__title">' + t('home.courses') + '</h3><span class="panel__note">' + t('home.coursesNote') + '</span>' + QL.localBanks.controls() + '</div>' + QL.localBanks.details() + '<div class="courses">';
     entries.forEach(function (c) {
       var bank = QL.catalog.banks[c.id], on = ui.selected.indexOf(c.id) >= 0, meta, stats = '', bar = 0;
       if (bank) {
         var ca = agg([c.id]), figs = bank.questions.filter(function (q) { return q.figure; }).length;
-        meta = TYPES.filter(function (ty) { return bank.counts[ty]; }).map(function (ty) { return t('type.' + ty) + ' ' + bank.counts[ty]; }).join(' · ') +
+        meta = (c.local ? QL.localBanks.metadata(bank.course) : '') + TYPES.filter(function (ty) { return bank.counts[ty]; }).map(function (ty) { return t('type.' + ty) + ' ' + bank.counts[ty]; }).join(' · ') +
           (figs ? ' · ' + t('home.figs', { n: figs }) : '');
         bar = ca.total ? ca.attempted / ca.total * 100 : 0;
         stats = '<span class="course__stats"><span><b>' + ca.attempted + '</b>/ ' + ca.total + ' ' + t('home.done') + '</span><span><b>' + pct(ca.correct, ca.attempts) + '</b>' + t('home.accuracy') +
@@ -270,6 +259,7 @@
   function summary() {
     var s = QL.quiz.summary;
     var body = '<div class="pad stack"><div class="tiles">' + tile(t('sum.answered'), s.answered, t('sum.of', { n: s.total })) + tile(t('sum.correct'), s.correct) +
+      tile(t('sum.score'), s.answered ? Math.round(s.score * 100) / 100 + ' / ' + s.answered : '—') +
       tile(t('sum.acc'), pct(s.correct, s.answered), TYPES.filter(function (ty) { return s.byType[ty]; }).map(function (ty) {
         return t('type.' + ty) + ' ' + pct(s.byType[ty][1], s.byType[ty][0]);
       }).join(' · ')) + '</div>';
@@ -287,24 +277,30 @@
       return { title: t('nav.quiz'), sub: '', right: '', body: '<div class="pad">' + empty(t('quiz.none'), '<a class="btn btn--solid" href="#home">' + t('quiz.toHome') + '</a>') + '</div>' };
     }
     var q = QL.quiz.current(), st = QL.quiz.state(q.key), done = !!st && st.ok !== null, pending = !!st && st.ok === null;
-    var answered = QL.quiz.answeredCount(), total = r.items.length, range = r.ranges[q.type], last = r.index === total - 1;
+    ui.pick = QL.quiz.draft(q.key);
+    var counts = QL.quiz.counts(), answered = counts.answered, total = r.items.length, range = r.ranges[q.type], last = r.index === total - 1;
 
     var main = '<div class="qhead">' + qTags(q) + '<span class="qhead__count num">' + (r.index - range[0] + 1) + ' / ' + (range[1] - range[0]) + '</span></div>';
     main += '<div class="qtext rich">' + rich(q.question) + '</div>' + figureHTML(q);
-    main += q.type === 'fill_blank' ? fillsHTML(q, st, ui.pick) : optionsHTML(q, st, ui.pick);
+    main += QL.responseHTML(q, st, ui.pick, null, optionsHTML);
+    if (!st) {
+      main += '<p class="draft-status" id="draftStatus" role="status">' + QL.quiz.draftStatus(ui.pick) + '</p>';
+    }
     if (done) {
       main += st.ok ? '<div class="fb fb--ok">✓ ' + t('quiz.correct') + '</div>'
-        : '<div class="fb fb--bad">✗ ' + (q.type === 'fill_blank' ? t('quiz.judgeBad') : t('quiz.wrong') + '<strong>' + h(QL.quiz.answerText(q)) + '</strong>') + '</div>';
+        : st.score > 0 ? '<div class="fb fb--ask">' + t('quiz.partial', { score: Math.round(st.score * 100) / 100 }) + '</div>'
+        : '<div class="fb fb--bad">✗ ' + (['blanks','text'].includes(QL.types.get(q.type).mode) ? t('quiz.judgeBad') : t('quiz.wrong') + '<strong>' + h(QL.quiz.answerText(q)) + '</strong>') + '</div>';
     } else if (pending) {
+      if (r.reviewing) main += '<p class="draft-status">' + t('quiz.reviewing', counts) + '</p>';
       main += '<div class="fb fb--ask"><p>' + t('quiz.judge') + '</p><button type="button" class="btn" data-act="judge" data-arg="1">✓ ' + t('quiz.judgeOk') +
         '</button><button type="button" class="btn" data-act="judge" data-arg="0" id="judgeBad">✗ ' + t('quiz.judgeBad') + '</button></div>';
     }
     if (st) main += explainHTML(q);
     main += '<div class="qnav"><button type="button" class="btn" data-act="prev"' + (r.index === 0 ? ' disabled' : '') + '>' + t('quiz.prev') + '</button>';
     if (!st) main += '<button type="button" class="btn btn--solid" data-act="submit">' + t('quiz.submit') + '</button>';
-    if (last && done) main += '<button type="button" class="btn btn--solid" data-act="end">' + t('quiz.finish') + '</button>';
-    else main += '<button type="button" class="btn' + (done ? ' btn--solid' : '') + '" data-act="next"' + (last ? ' disabled' : '') + '>' + t('quiz.next') + '</button>';
-    main += '<span class="spacer"></span><button type="button" class="btn btn--ghost btn--danger" data-act="end">' + t('quiz.end') + '</button></div><p class="hint">' + t('quiz.hint') + '</p>';
+    if (!last) main += '<button type="button" class="btn' + (done ? ' btn--solid' : '') + '" data-act="next">' + t('quiz.next') + '</button>';
+    main += '<span class="spacer"></span><button type="button" class="btn ' + (last ? 'btn--solid' : 'btn--ghost') + '" data-act="end">' +
+      t(last ? 'quiz.finish' : 'quiz.end') + '</button></div><p class="hint">' + t('quiz.hint') + '</p>';
 
     var tabs = '<div class="tabs">' + TYPES.filter(function (ty) { return r.ranges[ty]; }).map(function (ty) {
       var p = QL.quiz.typeProgress(ty);
@@ -312,21 +308,28 @@
         '</span><span class="tab__num num">' + p.answered + '/' + p.total + '</span></span><span class="tab__bar"><i style="width:' + (p.total ? p.answered / p.total * 100 : 0).toFixed(1) + '%"></i></span></button>';
     }).join('') + '</div>';
 
-    var card = '<section class="panel"><div class="panel__head"><h3 class="panel__title">' + t('quiz.card') + '</h3><span class="panel__note num">' + answered + ' / ' + total + '</span></div><div class="card">';
+    var card = '<section class="panel"><div class="panel__head"><h3 class="panel__title">' + t('quiz.card') +
+      '</h3><span class="panel__note num" id="cardCount">' + answered + ' / ' + total + '</span></div>' +
+      '<div class="card-key"><span class="draft-key">' + t('quiz.draft') + ' <b id="draftCount">' + counts.drafts +
+      '</b></span><span class="wait-key">' + t('quiz.pending') + ' <b>' + counts.pending + '</b></span></div><div class="card">';
     TYPES.forEach(function (ty) {
       var rg = r.ranges[ty];
       if (!rg) return;
       card += '<span class="eyebrow card__sep">' + t('type.' + ty) + '</span>';
       for (var i = rg[0]; i < rg[1]; i++) {
-        var a = r.answers[r.items[i]], cls = a ? (a.ok === null ? 'is-wait' : (a.ok ? 'is-ok' : 'is-bad')) : '';
-        card += '<button type="button" class="' + cls + (i === r.index ? ' is-cur' : '') + '" data-act="goto" data-arg="' + i + '">' + (i - rg[0] + 1) + '</button>';
+        var key = r.items[i], a = r.answers[key], cls, status;
+        if (a && a.ok === null) { cls = 'is-wait'; status = 'quiz.pending'; }
+        else if (a) { cls = a.ok ? 'is-ok' : 'is-bad'; status = a.ok ? 'quiz.correct' : 'quiz.incorrect'; }
+        else if (r.drafts[key]) { cls = 'is-draft'; status = 'quiz.draft'; }
+        else { cls = ''; status = 'quiz.empty'; }
+        card += '<button type="button" title="' + h(t(status)) + '" class="' + cls + (i === r.index ? ' is-cur' : '') + '" data-act="goto" data-arg="' + i + '">' + (i - rg[0] + 1) + '</button>';
       }
     });
     card += '</div></section>';
 
     var body = '<div class="pad"><div class="progress"><i style="width:' + (answered / total * 100).toFixed(1) + '%"></i></div>' + tabs +
       '<div class="quiz"><section class="panel">' + main + '</section><aside class="side">' + notesPanel(q.key, !!st) + card + '</aside></div></div>';
-    return { title: t('nav.quiz'), sub: t('quiz.answered', { a: answered, n: total }) + ' · ' + r.courses.map(function (id) { return h(course(id) ? course(id).code : id); }).join(' + '), right: '', body: body };
+    return { title: t('nav.quiz'), sub: '<span id="quizCount">' + t('quiz.answered', { a: answered, n: total }) + '</span> · ' + r.courses.map(function (id) { return h(course(id) ? course(id).code : id); }).join(' + '), right: '', body: body };
   }
 
   /* ---------- mistakes ---------- */
@@ -423,7 +426,7 @@
     var pages = Math.max(1, Math.ceil(rows.length / PAGE));
     if (ui.spage >= pages) ui.spage = pages - 1;
     body += '<section class="panel"><div class="panel__head"><h3 class="panel__title">' + t('stats.table') + '</h3><div class="row">' +
-      seg('stype', [['all', t('ui.all')]].concat(TYPES.map(function (ty) { return [ty, t('type.' + ty)]; })), ui.stype) +
+      seg('stype', [['all', t('ui.all')]].concat(TYPES.filter(function (ty) { return ids.some(function (id) { return QL.catalog.banks[id]?.counts[ty]; }); }).map(function (ty) { return [ty, t('type.' + ty)]; })), ui.stype) +
       chip('sdone', '1', t('stats.onlyDone'), null, ui.sdone) + '</div></div>' +
       (rows.length ? qTable(rows.slice(ui.spage * PAGE, (ui.spage + 1) * PAGE), false) + pager('spage', ui.spage, rows.length) : '<p class="muted">' + t('stats.noData') + '</p>') + '</section></div>';
     return { title: t('nav.stats'), sub: t('stats.sub'), right: '', body: body };
@@ -450,7 +453,7 @@
           var e = r.e;
           return '<tr data-act="detail" data-arg="' + h(e.k) + '" data-hist="' + r.i + '" tabindex="0"><td class="m">' + fmtTime(e.t) + '</td><td>' + courseTag(e.c) + '</td><td class="m">' + h(e.id) +
             '</td><td class="m">' + t('type.' + e.ty) + '</td><td><div class="clamp" style="min-width:90px">' + h(e.ua) + '</div></td><td><div class="rich clamp" style="min-width:90px">' + rich(e.ca) +
-            '</div></td><td><span class="pill ' + (e.ok ? 'pill--ok">✓' : 'pill--bad">✗') + '</span></td></tr>';
+            '</div></td><td><span class="pill ' + (e.ok ? 'pill--ok">✓' : e.score > 0 ? 'pill--mid">' + Math.round(e.score * 100) + '%' : 'pill--bad">✗') + '</span></td></tr>';
         }).join('') + '</tbody></table></div>' + pager('hpage', ui.hpage, rows.length);
     }
     body += '</section></div>';
@@ -467,8 +470,8 @@
     var e = d.hist != null ? QL.store.history()[d.hist] : null;
     if (e && e.k !== q.key) e = null;
     var main = '<div class="qhead">' + qTags(q) + '</div><div class="qtext rich">' + rich(q.question) + '</div>' + figureHTML(q);
-    main += q.type === 'fill_blank' ? fillsHTML(q, { inputs: null }, null) : optionsHTML(q, null, e ? String(e.ua).split(/,\s*/) : null, s);
-    if (e) main += '<div class="fb ' + (e.ok ? 'fb--ok">✓ ' : 'fb--bad">✗ ') + t('detail.then') + '<strong>' + h(e.ua) + '</strong> · ' + fmtTime(e.t) + '</div>';
+    main += QL.responseHTML(q, null, e ? String(e.ua).split(/,\s*/) : null, s, optionsHTML);
+    if (e) main += '<div class="fb ' + (e.ok ? 'fb--ok">✓ ' : e.score > 0 ? 'fb--ask">' + t('quiz.partial', {score:Math.round(e.score * 100) / 100}) + ' · ' : 'fb--bad">✗ ') + t('detail.then') + '<strong>' + h(e.ua) + '</strong> · ' + fmtTime(e.t) + '</div>';
     main += explainHTML(q);
     var body = '<div class="pad"><div class="quiz"><section class="panel">' + main + '</section><aside class="side">' + notesPanel(q.key, true) + '</aside></div></div>';
     return { title: t('detail.title'), sub: s.a ? t('detail.sub', { a: s.a, p: pct(s.c, s.a) }) : t('detail.never'), right: back, body: body };
@@ -568,37 +571,52 @@
 
   function contribute() {
     var zh = QL.lang === 'zh';
+    var typeNames = QL.types.ids.map(function (id) {
+      var def = QL.types.get(id);
+      return h((zh ? def.zh : def.en) + ' (' + id + ')');
+    }).join(zh ? '、' : ', ');
     var rows = zh ? [
-      ['id', '题库的唯一标识，小写字母、数字和连字符，建议带上学期，例如 statx303-2026s2。它也是作答数据的键，发布后不要改。'],
-      ['course', 'code 与 title 必填，显示在课程卡片上。'],
+      ['id', '题库唯一标识，由小写字母、数字和连字符组成，例如 practice-2026。发布后请保持不变，以免影响作答数据。'],
+      ['course', '填写 code 和 title。学校课程须填 institution 和 term（如 2026-spring）。考研真题等通用题库使用 scope 为 general，学校和学期留空，year 可填四位整数。'],
       ['units', '章节列表，决定按章节顺序作答时的先后。每题的 unit 必须出现在这里。group 可选，用来标注模块。'],
-      ['questions[].type', 'true_false、single_choice、multiple_choice、fill_blank 四选一。'],
-      ['questions[].answer', '判断题写 true 或 false；单选写选项标签；多选写标签数组；填空写字符串数组，每空一个。'],
-      ['questions[].accept', '仅填空题可选：每空另外可接受的写法，供自动比对使用。'],
+      ['questions[].type', typeNames],
+      ['questions[].answer', '判断题用布尔值，单选用标签字符串。其余题型按示例使用数组。排序题列出全部标签，主观题用仅含一个参考答案的数组。'],
+      ['questions[].prompts', '匹配题的配对项或材料分析题的子题，顺序与答案数组一致。'],
+      ['questions[].accept', '填空、计算和材料分析可指定备选答案，每空或每个子题对应一个数组。'],
+      ['questions[].tolerance', '默认精确比较。允许近似时设置非负 absolute 或 relative，按空指定时用等长数组，精确项填 null。'],
+      ['questions[].rubric', '简答和论述题的评分标准，可选。'],
+      ['questions[].partialCredit', '不定项选择题的部分分值，可选，范围为 0 到 1，不含 1。'],
       ['questions[].figure', 'null，或 { "latex": "\\\\begin{tikzpicture}…" }。相同的图可以给同一个 id，只编译一次。'],
       ['figure_preamble', '编译图形用的导言区，到 \\\\begin{document} 之前为止。省略时默认载入 TikZ 与 pgfplots。']
     ] : [
-      ['id', 'Unique slug for the bank (lowercase letters, digits, hyphens), ideally with the semester: statx303-2026s2. Attempt data is keyed on it, so keep it stable.'],
-      ['course', 'code and title are required; they appear on the course card.'],
-      ['units', 'Ordered list of units; it fixes the order of a by-unit round. Every question names one. group is optional.'],
-      ['questions[].type', 'One of true_false, single_choice, multiple_choice, fill_blank.'],
-      ['questions[].answer', 'true or false; an option label; an array of labels; an array of strings, one per blank.'],
-      ['questions[].accept', 'Fill-in only, optional: further accepted spellings per blank for automatic matching.'],
+      ['id', 'Unique bank ID using lowercase letters, digits and hyphens, e.g. practice-2026. Keep it stable to preserve links to attempts.'],
+      ['course', 'Include code and title. School courses require institution and term (e.g. 2026-spring). General banks use scope set to general, omit institution and term, and may supply a four-digit integer year.'],
+      ['units', 'Ordered list of units. Each question references one unit. Use the optional group to label a module.'],
+      ['questions[].type', typeNames],
+      ['questions[].answer', 'Use a boolean for true/false, a label for single choice and an array for other types. Ordering requires every label. Written responses use an array with one model answer.'],
+      ['questions[].prompts', 'Matching items or multi-part prompts, in the same order as the answers.'],
+      ['questions[].accept', 'Fill-in, calculation and multi-part items may supply one array of alternatives per answer.'],
+      ['questions[].tolerance', 'Matching is exact by default. Set a nonnegative absolute or relative tolerance. Per-answer arrays use null for exact entries.'],
+      ['questions[].rubric', 'Optional scoring guide for short answers and essays.'],
+      ['questions[].partialCredit', 'Optional fraction for partial-credit questions, from 0 up to but excluding 1.'],
       ['questions[].figure', 'null, or { "latex": "\\\\begin{tikzpicture}…" }. Give identical figures the same id to compile them once.'],
       ['figure_preamble', 'LaTeX preamble for figures, up to but excluding \\\\begin{document}. Defaults to TikZ plus pgfplots.']
     ];
     var steps = zh ? [
-      '复制 <code>templates/bank.template.json</code>，放到 <code>banks/&lt;学期&gt;/&lt;课程&gt;.json</code>，按模版填写题目。',
-      '在 <code>banks/catalog.json</code> 对应学期的 <code>courses</code> 里加一条记录；新学期就在 <code>semesters</code> 里加一个对象。',
-      '运行 <code>python3 tools/build.py</code>。它会校验全部题库并把图形编译成 SVG，有问题时逐条指出题号和原因。',
-      '本地运行 <code>python3 -m http.server</code> 打开页面检查公式和图形，然后提交合并请求。'
+      '在题目模板中编辑或导入模板，逐题点击「加入题库」。',
+      '填好题库名称和 ID 后下载 JSON 文件。通用题库可省略学校和学期，考试年份选填。',
+      '返回题库首页，点击「导入题库 JSON」选择文件。导入的题库会列在「我的题库」中。'
     ] : [
-      'Copy <code>templates/bank.template.json</code> to <code>banks/&lt;semester&gt;/&lt;course&gt;.json</code> and fill in the questions.',
-      'Add one entry to <code>courses</code> of the right semester in <code>banks/catalog.json</code>; a new semester is one more object in <code>semesters</code>.',
-      'Run <code>python3 tools/build.py</code>. It validates every bank, compiles the figures to SVG, and names the question and the reason for each problem.',
-      'Run <code>python3 -m http.server</code>, check formulas and figures in the page, then open a pull request.'
+      'Edit or import a question template, then use Add to bank for each item.',
+      'Enter a bank title and ID, then download the JSON file. General banks can omit school and term. Exam year is optional.',
+      'Open Banks, select Import bank JSON and choose the file. Imported banks appear under My banks.'
     ];
-    var body = '<div class="pad"><div class="prose">' +
+    var editor = '<section class="tpl-entry"><div><h3>' + (zh ? '题目模板' : 'Question templates') + '</h3><p>' +
+      (zh ? '从内置示例开始，设置默认值和必填项，预览题目后下载通用题库。'
+          : 'Start with an example, set defaults and required fields, then preview questions and download a general bank.') +
+      '</p></div><button type="button" class="btn btn--solid" id="openTemplates">' +
+      (zh ? '编辑题目模板' : 'Edit templates') + '</button></section>';
+    var body = '<div class="pad">' + editor + QL.templates.promptBox(zh) + '<div class="prose">' +
       '<p>' + (zh ? '平台本身不认识任何课程。它读取 <code>banks/catalog.json</code> 里列出的学期和课程，再按需加载各门课的题库文件。接入一门新课不需要改动代码。'
                   : 'The platform knows no course by name. It reads the semesters and courses listed in <code>banks/catalog.json</code> and loads each bank on demand. Adding a course needs no code change.') + '</p>' +
       '<h3>' + (zh ? '步骤' : 'Steps') + '</h3><ol>' + steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ol>' +
@@ -607,7 +625,7 @@
       '<h3>' + (zh ? '文字与公式' : 'Text and formulas') + '</h3><p>' +
       (zh ? '题干、选项、答案和解析都是带 LaTeX 的纯文本：<code>$…$</code> 为行内公式，<code>$$…$$</code> 为独立公式，由 KaTeX 渲染。公式之外可以用 <code>\\emph{}</code>、<code>\\textbf{}</code>、<code>\\texttt{}</code>、<code>\\%</code>、<code>--</code>，空一行另起一段。填空题在题干里用四个以上下划线 <code>____</code> 标出每个空，数量要与 <code>answer</code> 的长度一致。JSON 里反斜杠要写成两个。'
           : 'Question, options, answers and explanation are plain text with LaTeX: <code>$…$</code> inline and <code>$$…$$</code> display, typeset by KaTeX. Outside math you may use <code>\\emph{}</code>, <code>\\textbf{}</code>, <code>\\texttt{}</code>, <code>\\%</code>, <code>--</code>, and a blank line for a new paragraph. Mark each blank of a fill-in question with four or more underscores <code>____</code>; their number must equal the length of <code>answer</code>. Backslashes are doubled in JSON.') + '</p>' +
-      '<h3>' + (zh ? '题库模版' : 'Bank template') + ' <code>templates/bank.template.json</code></h3></div>' +
+      '<h3>' + (zh ? '题库模板' : 'Bank template') + ' <code>templates/bank.template.json</code></h3></div>' +
       '<div class="codebox" style="max-width:900px"><button type="button" class="btn btn--sm" data-act="copy" data-arg="tplCode">' + t('ui.copy') + '</button><pre id="tplCode">' + h(ui.template || t('ui.loading')) + '</pre></div>' +
       '<div class="prose"><h3>' + (zh ? '目录条目' : 'Catalog entry') + ' <code>banks/catalog.json</code></h3></div>' +
       '<div class="codebox" style="max-width:900px"><button type="button" class="btn btn--sm" data-act="copy" data-arg="catCode">' + t('ui.copy') + '</button><pre id="catCode">' + h(CATALOG_SNIPPET) + '</pre></div></div>';

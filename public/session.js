@@ -3,7 +3,7 @@
 import { $, local, t } from './shared.js';
 
 export let user;
-const keys = ['omni.blog.v1', ...['stats','history','notes','daily','round','prefs'].map(k => 'quiz-ledger.'+k+'.v1')];
+const keys = ['omni.blog.v1', ...['stats','history','notes','daily','round','prefs','banks'].map(k => 'quiz-ledger.'+k+'.v1')];
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('omni-session') : null;
 const dirty = new Set();
 let records, saving, appearanceSaving, pendingAppearance, revision = 0, loading;

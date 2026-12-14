@@ -1,7 +1,7 @@
 {
   "_readme": [
-    "Copy this file to banks/<semester>/<course>.json, replace its contents and delete _readme.",
-    "Then list the course in banks/catalog.json and run: python3 tools/build.py",
+    "Replace the sample course and questions. Delete _readme before importing.",
+    "For a general bank use scope general in course and omit institution and term.",
     "Text fields are LaTeX-flavoured plain text: $...$ is inline math and $$...$$ is display math, typeset by KaTeX.",
     "Every backslash is doubled in JSON, so \\frac is written \\\\frac."
   ],
@@ -11,6 +11,7 @@
     "code": "DEMO 101",
     "title": "Template Course",
     "institution": "Your University",
+    "term": "2027-s1",
     "language": { "question": "en", "explanation": "zh" }
   },
   "meta": {

@@ -12,7 +12,7 @@ import time
 SESSION_TTL = 7 * 86400
 ITERATIONS = 600_000
 KEYS = {"omni.blog.v1"} | {"quiz-ledger." + name + ".v1" for name in
-                           ("stats", "history", "daily", "notes", "round", "prefs")}
+                           ("stats", "history", "daily", "notes", "round", "prefs", "banks")}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts (
