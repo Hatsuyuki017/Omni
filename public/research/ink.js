@@ -66,6 +66,54 @@ function bounds(strokes) {
   return { x0, y0, x1, y1 };
 }
 
+// Three-way merge of stroke lists by stroke ID, for saves that conflict with another
+// window. Strokes added here are kept, strokes erased here stay erased, strokes changed
+// here (moved, recoloured) take this window's version; everything else comes from the
+// newer saved version, so neither window's work is lost.
+export function mergeStrokes(base = [], ours = [], theirs = []) {
+  const key = s => JSON.stringify(s);
+  const baseById = new Map(base.map(s => [s.id, key(s)]));
+  const oursById = new Map(ours.map(s => [s.id, s]));
+  const removed = new Set(base.filter(s => !oursById.has(s.id)).map(s => s.id));
+  const changed = new Map(ours.filter(s => baseById.has(s.id) && baseById.get(s.id) !== key(s)).map(s => [s.id, s]));
+  const result = theirs.filter(s => !removed.has(s.id)).map(s => changed.get(s.id) || s);
+  const seen = new Set(result.map(s => s.id));
+  for (const s of ours) if (!baseById.has(s.id) && !seen.has(s.id)) { result.push(s); seen.add(s.id); }
+  return result;
+}
+
+// Merge ink bodies: PDF ink keeps strokes per page number, handwriting pages keep a list.
+export function mergeInkBody(base = {}, ours = {}, theirs = {}) {
+  if (Array.isArray(ours.pages) || Array.isArray(theirs.pages)) {
+    const b = base.pages || [], o = ours.pages || [], th = theirs.pages || [];
+    const pages = [];
+    for (let i = 0; i < Math.max(o.length, th.length); i++) {
+      const page = th[i] || o[i];
+      pages.push({ ...page, bg: (o[i] && b[i] && o[i].bg !== b[i].bg ? o[i].bg : page.bg),
+        strokes: mergeStrokes(b[i]?.strokes, o[i]?.strokes, th[i]?.strokes) });
+    }
+    return { ...theirs, pages };
+  }
+  const pages = {};
+  for (const n of new Set([...Object.keys(ours.pages || {}), ...Object.keys(theirs.pages || {})])) {
+    const strokes = mergeStrokes(base.pages?.[n], ours.pages?.[n], theirs.pages?.[n]);
+    if (strokes.length) pages[n] = strokes;
+  }
+  return { ...theirs, pages };
+}
+
+// On a conflict, merge with the newer version and keep saving instead of asking to reload.
+export async function resolveInkConflict(saver, redraw) {
+  const base = saver.saved.body, ours = saver.current.body, title = saver.current.title;
+  const full = await R.get(saver.saved.id);
+  const body = mergeInkBody(base, ours, full.body);
+  await saver.discard();
+  saver.rebase(full);
+  saver.update({ title, body });
+  redraw(body);
+  toast(t('其他窗口也修改了笔迹，已合并两边的笔画。', 'Ink was also changed in another window; both sets of strokes were merged.'));
+}
+
 export class InkLayer {
   constructor(canvas, { width, height, strokes = [], onChange = () => {}, background = null }) {
     this.canvas = canvas;
@@ -332,7 +380,18 @@ export async function inkPagesView(root, id, { paperId } = {}) {
       body: { mode: 'pages', pages: [{ bg: 'lined', strokes: [] }], links: paperId ? [paperId] : [] } });
     history.replaceState(null, '', paperId ? `#/research/paper/${paperId}/ink/${ink.id}` : '#/research/ink/' + ink.id);
   } else ink = await R.get(id);
-  const saver = R.autosaver(ink, { delay: 700, onStatus: s => saveState(root.querySelector('[data-save]'), s) });
+  const saver = R.autosaver(ink, { delay: 700, onStatus: s => {
+    saveState(root.querySelector('[data-save]'), s);
+    if (s === 'conflict') setTimeout(() => resolveInkConflict(saver, redraw).catch(error => toast(errorText(error), true)));
+  } });
+  // Show a merged version: existing pages get the merged strokes, new pages are appended.
+  function redraw(merged) {
+    merged.pages.forEach((page, i) => {
+      if (!layers[i]) return addPage(page);
+      layers[i].strokes = page.strokes.map(s => ({ ...s, points: s.points.map(p => [...p]) }));
+      layers[i].render();
+    });
+  }
   const linked = (ink.body.links || []).map(R.item).find(x => x?.kind === 'paper');
   root.innerHTML = '';
   const view = el(`<div class="rs-ink-view">
