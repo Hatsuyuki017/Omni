@@ -3,8 +3,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { existsSync } = require('node:fs');
 const { join } = require('node:path');
-const { fixture } = require('./fixture.cjs');
-const tab = (page, key) => page.locator('[data-tab="' + key + '"]').click();
+const { fixture, tab } = require('./fixture.cjs');
 const project = (page, key) => page.frameLocator('iframe[name="' + key + '"]');
 
 async function choosePalette(page, id) {
@@ -32,6 +31,25 @@ async function check(page, name) {
   }, name);
   assert.deepEqual(actual.inner, actual.outer, name);
 }
+
+test('Markov uses the app ring and dot without the launcher background', async t => {
+  const { page, errors } = await fixture(t);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await choosePalette(page, 'markov-blackboard');
+  const shapes = await page.evaluate(async () => {
+    const svg = await (await fetch(document.querySelector('link[rel=icon]').href)).text();
+    const icon = new DOMParser().parseFromString(svg, 'image/svg+xml');
+    return [icon.querySelector('path:last-of-type').getAttribute('d'), icon.querySelector('circle').getAttribute('r')];
+  });
+  const quiz = project(page, 'quiz');
+  for (const mark of [page.locator('#spineIcon'), quiz.locator('#spineIcon'),
+      quiz.locator('[data-preview=markov-blackboard] .pcard__plate')]) {
+    assert.equal(await mark.locator('path').getAttribute('d'), shapes[0]);
+    assert.equal(await mark.locator('circle').getAttribute('r'), shapes[1]);
+    assert.equal(await mark.locator('rect, polygon').count(), 0);
+  }
+  assert.deepEqual(errors, []);
+});
 
 test('one palette and font plan reach hidden tabs, future tabs and reloaded calendars', async t => {
   const { page, errors, file } = await fixture(t);

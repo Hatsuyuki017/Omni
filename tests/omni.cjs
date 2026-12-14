@@ -3,8 +3,7 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {existsSync} = require('node:fs');
 const {join} = require('node:path');
-const {fixture} = require('./fixture.cjs');
-const tab = (page, name) => page.locator('[data-tab="'+name+'"]').click();
+const { fixture, tab } = require('./fixture.cjs');
 
 test('real banks, graded progress, palette preview, language and type preferences', async t => {
   const {page, errors} = await fixture(t, false);
@@ -22,9 +21,11 @@ test('real banks, graded progress, palette preview, language and type preference
   await page.locator('.tiles').waitFor();
   assert.equal(await page.locator('.tile__v').nth(1).innerText(), actual);
   assert.equal(await page.locator('.tile__v').nth(2).innerText(), '1');
-  await tab(page, 'quiz');
+  await tab(page, 'practice');
   await q.locator('.fb').first().waitFor();
   await tab(page, 'palette');
+  await page.locator('#nav [data-tab=customize][aria-current]').waitFor();
+  await page.locator('#customize-nav [data-tab=palette][aria-current]').waitFor();
   await q.locator('#palSearch').fill('Turing');
   const card = q.locator('[data-preview="turing"]');
   await card.hover();
@@ -36,8 +37,9 @@ test('real banks, graded progress, palette preview, language and type preference
   await page.reload();
   await page.locator('[data-font=hei].is-on').waitFor();
   await page.locator('html[data-palette="turing"]').waitFor();
-  await tab(page, 'quiz');
-  await q.locator('#viewTitle').waitFor();
+  await tab(page, 'practice');
+  // The title is present before the quiz-ready handshake applies the saved font.
+  await q.locator('html[data-omni-font="hei"] #viewTitle').waitFor();
   assert.match(await q.locator('html').evaluate(el=>el.style.getPropertyValue('--display')),/Work Sans/);
   await page.locator('[data-lang=en]').click();
   await q.getByText('Banks', {exact:true}).first().waitFor();
@@ -51,6 +53,10 @@ test('real banks, graded progress, palette preview, language and type preference
 test('a new account has no default homepage and rejects unsafe links on mobile', async t => {
   const {page, errors} = await fixture(t, true);
   await tab(page, 'profile');
+  await page.locator('#nav [data-tab=account][aria-current]').waitFor();
+  assert.deepEqual(await page.locator('#nav [data-tab]').evaluateAll(links => links.map(a => a.dataset.tab)),
+    ['overview','calendar','learning','research','practice','customize','account']);
+  assert.equal(await page.locator('#nav').evaluate(el => el.scrollWidth <= el.clientWidth), true);
   const input = page.locator('#homepage [name=url]');
   assert.equal(await input.inputValue(),'');
   assert.equal(await page.locator('iframe[name=profile], a[href*="/apps/profile/"]').count(),0);

@@ -1,4 +1,33 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" stroke="#8b1a1a" stroke-width="1.5" stroke-linejoin="round" fill="none">
-<rect width="24" height="24" rx="3" stroke="none" fill="#f5f0eb"/>
-<path d="M4 6h6a2 2 0 0 1 2 2v11a2 2 0 0 0-2-2H4zM20 6h-6a2 2 0 0 0-2 2v11a2 2 0 0 1 2-2h6z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Omni · 板书</title>
+  <defs>
+    <radialGradient id="base" cx="0.11" cy="0.09" r="1.1">
+      <stop offset="0" stop-color="#2F605E"/>
+      <stop offset="0.24" stop-color="#245856"/>
+      <stop offset="0.52" stop-color="#154747"/>
+      <stop offset=".78" stop-color="#103536"/>
+      <stop offset="1" stop-color="#092A2C"/>
+    </radialGradient>
+    <linearGradient id="edge" x1=".4" y1="0" x2=".57" y2="1">
+      <stop offset="0" stop-color="#94C9B9" stop-opacity="0.48"/>
+      <stop offset="0.26" stop-color="#94C9B9" stop-opacity="0.13"/>
+      <stop offset="0.58" stop-color="#103536" stop-opacity="0.28"/>
+      <stop offset=".95" stop-color="#061F22" stop-opacity="0.56"/>
+      <stop offset="1" stop-color="#94C9B9" stop-opacity=".1"/>
+    </linearGradient>
+    <linearGradient id="chalk" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFFDF1"/>
+      <stop offset=".38" stop-color="#FFF7DF"/>
+      <stop offset="1" stop-color="#F8E5BD"/>
+    </linearGradient>
+    <linearGradient id="flat" x2="1" y2="1">
+      <stop offset="0" stop-color="#F59A72"/>
+      <stop offset="1" stop-color="#E67E5D"/>
+    </linearGradient>
+  </defs>
+  <path d="M77 0H179C206 0 219 2 231 10C237 14 242 19 246 25C254 37 256 50 256 77V179C256 206 254 219 246 231C242 237 237 242 231 246C219 254 206 256 179 256H77C50 256 37 254 25 246C19 242 14 237 10 231C2 219 0 206 0 179V77C0 50 2 37 10 25C14 19 19 14 25 10C37 2 50 0 77 0Z" fill="url(#base)"/>
+  <path id="grid" d="M21.333 14.79V241.21M14.79 21.333H241.21M42.667 4.04V251.96M4.04 42.667H251.96M64 1.5V254.5M1.5 64H254.5M85.333 1.25V254.75M1.25 85.333H254.75M106.667 1.25V254.75M1.25 106.667H254.75M128 1.25V254.75M1.25 128H254.75M149.333 1.25V254.75M1.25 149.333H254.75M170.667 1.25V254.75M1.25 170.667H254.75M192 1.5V254.5M1.5 192H254.5M213.333 4.04V251.96M4.04 213.333H251.96M234.667 14.79V241.21M14.79 234.667H241.21" fill="none" stroke="#FFFDF1" stroke-width="2.35" opacity="0.22"/>
+  <path d="M77 0H179C206 0 219 2 231 10C237 14 242 19 246 25C254 37 256 50 256 77V179C256 206 254 219 246 231C242 237 237 242 231 246C219 254 206 256 179 256H77C50 256 37 254 25 246C19 242 14 237 10 231C2 219 0 206 0 179V77C0 50 2 37 10 25C14 19 19 14 25 10C37 2 50 0 77 0Z" fill="none" stroke="url(#edge)" stroke-width="1.65" transform="translate(0.9 0.9) scale(0.993)"/>
+  <path d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z" fill="url(#chalk)"/>
+  <circle cx="192.347" cy="63.653" r="22" fill="url(#flat)"/>
 </svg>

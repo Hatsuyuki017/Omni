@@ -64,24 +64,29 @@
 
     /** Record one graded attempt. picks: the option labels chosen (for the frequency bars). */
     record: function (q, ua, ca, ok, picks) {
-      var stats = read('stats');
-      var s = stats[q.key] || (stats[q.key] = { a: 0, c: 0, oc: {} });
-      s.a += 1;
-      if (ok) s.c += 1;
-      (picks || []).forEach(function (p) { s.oc[p] = (s.oc[p] || 0) + 1; });
-      write('stats', stats);
+      store.recordMany([{ q: q, ua: ua, ca: ca, ok: ok, picks: picks }]);
+    },
 
-      var history = read('history');
-      history.unshift({ t: Date.now(), k: q.key, c: q.bank, id: q.id, ty: q.type, ua: ua, ca: ca, ok: !!ok });
-      if (history.length > HISTORY_CAP) history.length = HISTORY_CAP;
-      write('history', history);
-
-      var daily = read('daily'), day = today();
+    /** Write each collection once, even when an entire round is submitted at once. */
+    recordMany: function (records) {
+      if (!records.length) return;
+      var stats = read('stats'), history = read('history'), daily = read('daily'), day = today();
       var d = daily[day] || (daily[day] = {});
-      var c = d[q.bank] || (d[q.bank] = {});
-      var cell = c[q.type] || (c[q.type] = [0, 0]);
-      cell[0] += 1;
-      if (ok) cell[1] += 1;
+      var entries = records.map(function (entry) {
+        var q = entry.q, ok = !!entry.ok;
+        var s = stats[q.key] || (stats[q.key] = { a: 0, c: 0, oc: {} });
+        s.a += 1;
+        if (ok) s.c += 1;
+        (entry.picks || []).forEach(function (p) { s.oc[p] = (s.oc[p] || 0) + 1; });
+        var c = d[q.bank] || (d[q.bank] = {});
+        var cell = c[q.type] || (c[q.type] = [0, 0]);
+        cell[0] += 1;
+        if (ok) cell[1] += 1;
+        return { t: Date.now(), k: q.key, c: q.bank, id: q.id, ty: q.type, ua: entry.ua, ca: entry.ca, ok: ok,
+          ...(entry.score > 0 && entry.score < 1 ? {score: entry.score} : {}) };
+      });
+      write('stats', stats);
+      write('history', entries.reverse().concat(history).slice(0, HISTORY_CAP));
       write('daily', daily);
     },
 
@@ -97,10 +102,23 @@
     },
 
     pref: function (key, fallback) { var p = read('prefs'); return key in p ? p[key] : fallback; },
-    setPref: function (key, value) { var p = read('prefs'); p[key] = value; write('prefs', p); },
+    setPref: function (key, value) {
+      const prefs = read('prefs');
+      if (key === 'questionTemplates') {
+        const next = {...prefs, questionTemplates: QL.validation.questionTemplates(value)};
+        if (!write('prefs', next)) {
+          cache.prefs = prefs;
+          throw Error(QL.lang === 'zh' ? '模板未保存，请检查存储空间或导出文件。' : 'Could not save. Check available storage or export the template.');
+        }
+        store.backend.templatesChanged?.();
+        return;
+      }
+      prefs[key] = value;
+      write('prefs', prefs);
+    },
 
     round: function () { return read('round'); },
-    setRound: function (r) { write('round', r); },
+    setRound: function (r) { return write('round', r); },
 
     exportAll: function () {
       var data = {};
@@ -112,7 +130,12 @@
       if (!obj || obj.app !== 'quiz-ledger' || !obj.data || typeof obj.data !== 'object') return false;
       if (obj.data.stats && typeof obj.data.stats !== 'object') return false;
       if (obj.data.history && !Array.isArray(obj.data.history)) return false;
-      NAMES.forEach(function (n) { write(n, n in obj.data ? obj.data[n] : blank(n)); });
+      const prefs = {...(obj.data.prefs || {})};
+      try {
+        const templates = prefs.questionTemplates ?? read('prefs').questionTemplates;
+        if (templates !== undefined) prefs.questionTemplates = QL.validation.questionTemplates(templates);
+      } catch { return false; }
+      NAMES.forEach(function (n) { write(n, n === 'prefs' ? prefs : n in obj.data ? obj.data[n] : blank(n)); });
       return true;
     },
     clearAll: function () {

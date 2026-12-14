@@ -24,7 +24,7 @@
      onto <html> as custom properties; themes.css reads the three attributes. */
   var applied = null;
   function applyPalette(id) {
-    var p = QL.palette(id), el = doc.documentElement, svg;
+    var p = QL.palette(id), el = doc.documentElement;
     if (applied === p.id) return;
     applied = p.id;
     ['--p-bg', '--p-ink', '--p-a', '--p-b', '--p-c', '--p-d', '--p-e'].forEach(function (k, i) {
@@ -33,9 +33,8 @@
     el.setAttribute('data-palette', p.id);
     el.setAttribute('data-tex', p.tex);
     if (p.dark) el.setAttribute('data-paper', 'dark'); else el.removeAttribute('data-paper');
-    svg = QL.icon(p);
-    $('spineIcon').innerHTML = svg;
-    $('spineMotif').innerHTML = svg;
+    $('spineIcon').innerHTML = QL.icon(p);
+    $('spineMotif').innerHTML = QL.icon(p);
   }
 
   function showPeek(card) {
@@ -109,7 +108,7 @@
       '<div class="meter__row"><span class="meter__k">' + t('meter.acc') + '</span><span class="meter__v num">' + (a.attempts ? Math.round(a.correct / a.attempts * 100) + '%' : '—') + '</span></div>' +
       '<div class="meter__bar"><i style="width:' + (a.total ? a.attempted / a.total * 100 : 0).toFixed(1) + '%"></i></div><div class="meter__note">' + t('meter.note', { n: a.wrong }) + '</div>';
     $('badge-wrong').textContent = a.wrong || '';
-    $('badge-quiz').textContent = QL.quiz.round ? QL.quiz.answeredCount() + '/' + QL.quiz.round.items.length : '';
+    $('badge-quiz').textContent = QL.quiz.round ? QL.quiz.counts().answered + '/' + QL.quiz.round.items.length : '';
   }
 
   function render(keep) {
@@ -243,57 +242,102 @@
 
   /* ---------- quiz helpers ---------- */
 
+  // Update only the status indicators. Replacing the form would interrupt typing and IME.
+  function saveDraft() {
+    var q = QL.quiz.current();
+    if (!q || QL.quiz.state(q.key)) return;
+    var previous = !!QL.quiz.draft(q.key), saved = QL.quiz.setDraft(q.key, ui.pick);
+    if ($('draftStatus')) $('draftStatus').textContent = QL.quiz.draftStatus(saved);
+    if (previous === saved) return;
+    var current = doc.querySelector('.card .is-cur'), counts = QL.quiz.counts(), total = QL.quiz.round.items.length;
+    if (current) {
+      current.classList.toggle('is-draft', saved);
+      current.title = t(saved ? 'quiz.draft' : 'quiz.empty');
+    }
+    if ($('draftCount')) $('draftCount').textContent = counts.drafts;
+    if ($('quizCount')) $('quizCount').textContent = t('quiz.answered', { a: counts.answered, n: total });
+    if ($('cardCount')) $('cardCount').textContent = counts.answered + ' / ' + total;
+    $('badge-quiz').textContent = counts.answered + '/' + total;
+    var progress = doc.querySelector('.progress i'), tab = doc.querySelector('.tab.is-on');
+    if (progress) progress.style.width = (counts.answered / total * 100).toFixed(1) + '%';
+    if (tab) {
+      var p = QL.quiz.typeProgress(q.type);
+      tab.querySelector('.tab__num').textContent = p.answered + '/' + p.total;
+      tab.querySelector('.tab__bar i').style.width = (p.answered / p.total * 100).toFixed(1) + '%';
+    }
+  }
+
+  function editDraft(el) {
+    if (route() !== 'quiz' || !QL.quiz.round) return;
+    var index = Number(el.getAttribute('data-blank'));
+    ui.pick = ui.pick || [];
+    if (ui.pick[index] === el.value) return;
+    ui.pick[index] = el.value;
+    saveDraft();
+  }
+
   function submit() {
     var q = QL.quiz.current();
     if (!q || QL.quiz.state(q.key)) return;
-    var resp;
-    if (q.type === 'fill_blank') {
-      resp = q.answer.map(function (_, i) { var el = $('blank-' + i); return el ? el.value : ''; });
-    } else if (q.type === 'multiple_choice') {
-      resp = ui.pick || [];
-      if (!resp.length) { toast(t('quiz.pickMulti')); return; }
-    } else {
-      if (!ui.pick || !ui.pick.length) { toast(t('quiz.pickFirst')); return; }
-      resp = q.type === 'true_false' ? ui.pick[0] === 'T' : ui.pick[0];
+    var mode = QL.types.get(q.type).mode, values = ui.pick || [];
+    if (['blanks','text','matching','compound'].includes(mode)) {
+      values = q.answer.map(function (_, i) { var el = $('blank-' + i); return el ? el.value : ''; });
+    } else if (!values.length && ['boolean', 'single', 'multiple', 'ordering'].includes(mode)) {
+      toast(t(mode === 'multiple' ? 'quiz.pickMulti' : 'quiz.pickFirst'));
+      return;
     }
-    QL.quiz.answer(resp);
+    QL.quiz.answer(QL.quiz.response(q, values));
     ui.pick = null;
     render(true);
   }
 
   function pick(label) {
     var q = QL.quiz.current();
-    if (route() !== 'quiz' || !q || q.type === 'fill_blank' || QL.quiz.state(q.key)) return;
-    if (q.type === 'multiple_choice') {
+    if (route() !== 'quiz' || !q || QL.quiz.state(q.key)) return;
+    var mode = QL.types.get(q.type).mode;
+    if (mode === 'multiple' || mode === 'ordering') {
       ui.pick = ui.pick || [];
       var i = ui.pick.indexOf(label);
       if (i >= 0) ui.pick.splice(i, 1); else ui.pick.push(label);
-    } else ui.pick = [label];
+    } else if (mode === 'single' || mode === 'boolean') ui.pick = [label];
+    else return;
+    saveDraft();
+    if (mode === 'ordering') { render(true); return; }
     Array.prototype.forEach.call(doc.querySelectorAll('#view .opt'), function (el) {
-      el.classList.toggle('is-sel', ui.pick.indexOf(el.getAttribute('data-arg')) >= 0);
+      var selected = ui.pick.indexOf(el.getAttribute('data-arg')) >= 0;
+      el.classList.toggle('is-sel', selected);
+      el.setAttribute('aria-pressed', String(selected));
     });
   }
 
-  function move(fn) { ui.pick = null; if (fn() !== false) render(); }
+  function move(fn) { if (fn() !== false) render(); }
+
+  function settle() {
+    QL.quiz.finish();
+    ui.pick = null;
+    go('quiz');
+  }
 
   function endRound() {
     var r = QL.quiz.round;
     if (!r) return;
-    var left = r.items.length - QL.quiz.answeredCount();
-    (left > 0 ? ask(t('quiz.endConfirm', { n: left })) : Promise.resolve(true)).then(function (yes) {
-      if (!yes) return;
-      QL.quiz.finish();
-      ui.pick = null;
-      go('quiz');
+    var counts = QL.quiz.counts();
+    if (!counts.drafts && !counts.blank && !counts.pending) { settle(); return; }
+    ask(t('quiz.endConfirm', counts)).then(function (yes) {
+      if (yes && r === QL.quiz.round) settle();
     });
   }
 
+  function judge(v) {
+    QL.quiz.judge(v === '1');
+    if (QL.quiz.round.reviewing) settle();
+    else render(true);
+  }
+
   function startRound(opts) {
-    var r = QL.quiz.round, n = r ? QL.quiz.answeredCount() : 0;
-    (r && n ? ask(t('setup.replace', { a: n })) : Promise.resolve(true)).then(function (yes) {
-      if (!yes) return;
-      if (r) QL.quiz.finish();
-      if (!QL.quiz.start(opts)) return;
+    var r = QL.quiz.round, counts = r && QL.quiz.counts();
+    (counts && counts.answered ? ask(t('setup.replace', counts)) : Promise.resolve(true)).then(function (yes) {
+      if (!yes || r !== QL.quiz.round || !QL.quiz.start(opts)) return;
       ui.pick = null;
       go('quiz');
     });
@@ -352,7 +396,7 @@
     },
     'pick': pick,
     'submit': submit,
-    'judge': function (v) { QL.quiz.judge(v === '1'); render(true); },
+    'judge': judge,
     'next': function () { move(QL.quiz.next); },
     'prev': function () { move(QL.quiz.prev); },
     'goto': function (i) { move(function () { return QL.quiz.go(Number(i)); }); },
@@ -403,6 +447,7 @@
     }
   };
   QL.actions = actions;
+  QL.localBanks.wire({actions:actions, ask:ask, render:render, toast:toast});
 
   /* ---------- events ---------- */
 
@@ -417,8 +462,7 @@
     doc.addEventListener('input', function (e) {
       var el = e.target;
       if (el.hasAttribute('data-blank')) {
-        ui.pick = ui.pick || [];
-        ui.pick[Number(el.getAttribute('data-blank'))] = el.value;
+        editDraft(el);
       } else if (el.id === 'palSearch') {
         ui.pal.q = el.value;
         var list = QL.paletteList();
@@ -434,9 +478,10 @@
 
     doc.addEventListener('change', function (e) {
       var el = e.target;
-      if (el.id === 'semSelect') {
-        ui.semester = el.value;
-        QL.store.setPref('semester', ui.semester);
+      if (el.hasAttribute('data-blank')) {
+        editDraft(el);
+      } else if (el.id === 'semSelect') {
+        QL.localBanks.select(QL.catalog.semester(el.value).courses[0].id);
         render();
         QL.catalog.loadMany(QL.catalog.semester(ui.semester).courses.map(function (c) { return c.id; })).then(function () { render(true); });
       } else if (el.id === 'importFile' && el.files && el.files[0]) {
@@ -478,11 +523,11 @@
         if (tag === 'BUTTON' || tag === 'A') return;          // the focused control handles it
         e.preventDefault();
         if (!st) submit(); else if (st.ok !== null) actions.next();
-      } else if (!st && q.type !== 'fill_blank') {
-        var key = e.key.toLowerCase();
-        if (q.type === 'true_false') {
+      } else if (!st) {
+        var key = e.key.toLowerCase(), mode = QL.types.get(q.type).mode;
+        if (mode === 'boolean') {
           if (key === 't' || key === '1') pick('T'); else if (key === 'f' || key === '2') pick('F');
-        } else if (key >= '1' && key <= '9' && q.options[Number(key) - 1]) pick(q.options[Number(key) - 1].label);
+        } else if (['single','multiple','ordering'].includes(mode) && key >= '1' && key <= '9' && q.options[Number(key) - 1]) pick(q.options[Number(key) - 1].label);
       }
     });
 
@@ -511,6 +556,7 @@
     $('viewTitle').textContent = t('nav.home');
     $('viewSub').textContent = t('ui.loading');
     QL.catalog.init().then(function () {
+      QL.localBanks.restore();
       var sem = QL.store.pref('semester', '');
       ui.semester = QL.catalog.semester(sem) ? sem : QL.catalog.defaultSemester;
       var saved = QL.store.pref('setup', null);

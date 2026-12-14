@@ -1,0 +1,11 @@
+{
+  "access": "loopback",
+  "volume": "temporary-per-run",
+  "secretScope": "ephemeral",
+  "mail": "disabled",
+  "outlook": "disabled",
+  "env": {
+    "APP_ORIGIN": "http://127.0.0.1:8788",
+    "PORT": "8788"
+  }
+}

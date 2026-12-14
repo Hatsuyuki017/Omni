@@ -38,12 +38,34 @@
 .om-calendar { display:flex; flex-direction:column; height:100%; min-height:460px; }
 .om-calendar .banner { margin:10px 18px; }
 .om-calendar iframe { width:100%; border:0; flex:1; min-height:0; }
+.om-sections {
+  display:flex; align-items:stretch; flex:none; flex-wrap:wrap; min-width:0;
+  gap:0 clamp(8px,1.4vw,22px); margin:0 28px 10px;
+  border-bottom:1px solid var(--rule);
+}
+.om-sections a {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px;
+  min-height:42px; margin-bottom:-1px; padding:7px 4px;
+  border-bottom:2px solid transparent; color:var(--ink-70);
+  font-size:.9rem; white-space:nowrap;
+}
+.om-sections a:hover { color:var(--ink); border-bottom-color:var(--rule-firm); }
+.om-sections a[aria-current] { color:var(--ink); font-weight:600; border-bottom-color:var(--accent); }
+.om-count { color:var(--accent-ink); font:.72rem var(--mono); }
+.om-count:empty { display:none; }
 @media (min-width:861px) {
-  .nav__item { padding-block:9px; }
-  .nav__item[data-view=home],.nav__item[data-view=palette] { border-top:1px solid var(--rule-firm); }
+  .nav__item { padding-block:12px; }
+  .nav__item[data-view=customize] { border-top:1px solid var(--rule-firm); }
   .nav__idx { width:24px; }
 }
 @media (max-width:860px) {
+  .nav__idx,.nav__badge { display:none; }
+  .nav__item,.nav__item.is-on { justify-content:center; padding-inline:12px; transition-property:background,color; }
+  :lang(zh) .nav { width:min(560px,calc(100% - 20px)); }
+  :lang(zh) .nav__item { flex:1 0 auto; padding-inline:3px; }
+  :lang(zh) .nav__label { font-size:clamp(.78rem,3.5vw,.94rem); }
+  .om-sections { margin:0 16px 8px; gap:0 14px; }
+  .om-sections a { min-height:44px; min-width:44px; }
   .om-calendar { height:75dvh; }
   .om-mail-entry { grid-template-columns:minmax(0,1fr); gap:4px; }
   .om-mail-entry > .account-note { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; }
@@ -52,4 +74,9 @@
   #omniContent .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .om-links .account-note { margin-left:0; flex-basis:100%; }
   #omniContent .panel__head { flex-wrap:wrap; gap:10px; }
+}
+@media (max-width:640px) {
+  .om-sections[data-section=practice] { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:0 4px; }
+  .om-sections a { padding:4px 0; flex-wrap:wrap; align-content:center; gap:0 4px; font-size:.82rem; white-space:normal; text-align:center; }
+  .om-count { font-size:.65rem; }
 }

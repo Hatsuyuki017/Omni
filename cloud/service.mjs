@@ -95,6 +95,7 @@ export function omniAsset(path,respond,asset,missing) {
   if (!item || item==='index.html') {
     const html=read('../../index.html').toString()
       .replace('<title>Quiz Ledger</title>','<title>Omni</title><meta name="robots" content="noindex">')
+      .replace(/<link rel="icon" href="[^"]*"[^>]*>/,'<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,__OMNI_ICON__">')
       .replace(/<meta name="description".*?>/,'<meta name="description" content="Omni · 学习日历、学习记录与刷题">')
       .replace('>Quiz Ledger</h1>','>Omni</h1>')
       .replace('</head>','<link rel="stylesheet" href="omni.css"></head>')

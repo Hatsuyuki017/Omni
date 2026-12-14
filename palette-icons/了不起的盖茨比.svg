@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>了不起的盖茨比</title>
+  <circle cx="17" cy="7" r="2" fill="#5FD08A"/><circle cx="17" cy="7" r="4.3" fill="none" stroke="#5FD08A" opacity=".55"/><circle cx="17" cy="7" r="6.6" fill="none" stroke="#5FD08A" opacity=".28"/><line x1="17" y1="9" x2="17" y2="16" stroke="#5FD08A"/><line x1="3" y1="16" x2="21" y2="16" stroke="#5FD08A"/><path d="M3 19.5c2-1 4-1 6 0s4 1 6 0 4-1 6 0" fill="none" stroke="#5FD08A"/>
+</svg>

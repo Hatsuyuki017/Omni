@@ -9,26 +9,34 @@ import { listPosts } from './blog.js';
 
 const tabs = [
   ['overview', '总览','Overview'],
-  ['profile', '个人主页','Homepage'],
   ['calendar','日历','Calendar'],
-  ['quiz','刷题平台','Practice'],
-  ['learning','学习记录与反思','Learning & reflections'],
-  ['palette','配色','Palettes'],
-  ['fonts','字体','Typography']
+  ['learning','学习记录','Learning log'],
+  ['research','科研','Research'],
+  ['practice','练习','Practice'],
+  ['customize','自定义','Customize'],
+  ['account','我的账户','My account']
 ];
-const roman = ['i','ii','iii','iv','v','vi','vii','viii'];
+const customPages = [['palette','配色','Palettes'],['fonts','字体','Typography']];
+const profile = ['profile','个人主页','Homepage'];
+const pages = [...tabs, ...customPages, profile];
+const roman = ['i','ii','iii','iv','v','vi','vii'];
 const frames = new Map();
 let active, routeVersion = 0, lastQuiz = '#home', category;
-let measured, notesReady, dataReady, homepage;
+let measured, notesReady, dataReady, homepage, researchModule;
 
 function navigation() {
   document.documentElement.lang = t('zh-CN','en');
   $('skip').textContent = t('跳到正文','Skip to content');
   $('nav').innerHTML = tabs.map(([key,zh,en],i) => `
-    <a class="nav__item" href="#/${key}" data-tab="${key}" ${key === 'profile' ? 'data-homepage-link' : ''}>
+    <a class="nav__item" href="#/${key}" data-tab="${key}" data-view="${key}">
       <span class="nav__idx">${roman[i]}</span><span class="nav__label">${t(zh,en)}</span>
     </a>`).join('');
+  $('homepage-link').dataset.tab = profile[0];
+  $('homepage-link').textContent = t(profile[1],profile[2]);
   homepage?.links();
+  $('customize-nav').setAttribute('aria-label', t('自定义','Customize'));
+  $('customize-nav').innerHTML = customPages.map(([key,zh,en]) =>
+    `<a href="#/${key}" data-tab="${key}" data-page="${key}">${t(zh,en)}</a>`).join('');
   for (const button of document.querySelectorAll('[data-lang]')) {
     button.setAttribute('aria-pressed', button.dataset.lang === QL.lang);
   }
@@ -145,18 +153,31 @@ async function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').map(s => {
     try { return decodeURIComponent(s); } catch { return ''; }
   });
-  const tab = tabs.find(row => row[0] === parts[0]) || tabs[0];
-  active = tab[0];
+  // Keep existing links to individual tools and courses working.
+  let page = parts[0];
+  if (page === 'quiz') page = 'practice';
+  if (page === 'customize') page = parts[1] === 'fonts' ? 'fonts' : 'palette';
+  const tab = pages.find(row => row[0] === page) || tabs[0];
+  active = tab[0] === 'practice' ? 'quiz' : tab[0];
+  const custom = customPages.some(row => row[0] === active);
+  const section = custom ? 'customize' : active === 'profile' ? 'account' : tab[0];
+  $('customize-nav').hidden = !custom;
+  for (const link of $('customize-nav').children) {
+    if (link.dataset.tab === active) link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  }
   measured?.disconnect();
   document.title = t(tab[1],tab[2]) + ' · Omni';
   for (const link of $('nav').children) {
-    const on = link.dataset.tab === active;
+    const on = link.dataset.tab === section;
     link.classList.toggle('is-on', on);
     if (on) {
       link.setAttribute('aria-current','page');
       link.scrollIntoView({block:'nearest',inline:'nearest'});
     } else link.removeAttribute('aria-current');
   }
+  if (active !== 'research') researchModule?.leaveResearch();
+  $('view').classList.remove('rs-view');
   $('archive-nav')?.remove();
   for (const frame of frames.values()) frame.hidden = true;
   $('view').replaceChildren();
@@ -167,12 +188,17 @@ async function route() {
   meter();
 
   if (active === 'account' || active === 'profile') {
-    account(parts[1], active === 'profile');
+    account(parts[1], active === 'profile' || !user);
     return homepage?.mount();
   }
   if (active === 'calendar') return openCalendar(parts);
   if (active === 'quiz' || active === 'palette') return openQuiz(parts);
   if (active === 'fonts') return fonts();
+  if (active === 'research') {
+    researchModule = await import('./research/index.js');
+    if (routeVersion === version) researchModule.research(parts);
+    return;
+  }
   if (active === 'learning') {
     if (!parts[1]) parts[1] = category || (listPosts().length ? 'blog' : 'conference');
     category = parts[1];
@@ -235,7 +261,6 @@ async function start() {
     return login();
   }
   if (user) {
-    tabs.push(['account','账户','Account']);
     document.querySelector('.spine__sub').textContent = user.username;
     homepage = createHomepage({
       t, uid: () => user.id, route: '#/profile',

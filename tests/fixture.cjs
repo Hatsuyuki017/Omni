@@ -35,4 +35,11 @@ async function fixture(t, mobile = false) {
   return { page, file, errors, url };
 }
 
-module.exports = { fixture };
+async function tab(page, name) {
+  if (['palette','fonts'].includes(name) && !await page.locator('#customize-nav').isVisible()) {
+    await page.locator('[data-tab=customize]').click();
+  }
+  await page.locator('[data-tab="' + name + '"]').click();
+}
+
+module.exports = { fixture, tab };

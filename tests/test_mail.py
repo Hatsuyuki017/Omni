@@ -174,15 +174,17 @@ class MailTests(unittest.TestCase):
         self.assertIn("rotated", stored)
 
     def test_cache_expiry_and_access_token_refresh(self):
-        with patch("omni_mail.time.monotonic", return_value=0):
+        # Keep the first read on the same clock as the token, independent of host uptime.
+        with patch("omni_mail.time.monotonic", return_value=0), patch("omni_mail.time.time", return_value=1000):
             self.connect()
-        self.request.return_value = {"value": []}
-        self.mail.summary("alice")
+            self.request.return_value = {"value": []}
+            self.mail.summary("alice")
+            self.assertEqual(self.request.call_count, 2)
         timestamp = "2026-12-13T09:00:00.1234567+10:30"
         self.request.side_effect = [
             TOKEN, {"value": [message("Action required", receivedDateTime=timestamp)]}
         ]
-        with patch("omni_mail.time.monotonic", return_value=3601), patch("omni_mail.time.time", return_value=1e10):
+        with patch("omni_mail.time.monotonic", return_value=3601), patch("omni_mail.time.time", return_value=4601):
             updated = self.mail.summary("alice")
         self.assertEqual(updated["items"][0]["receivedDateTime"], "2026-12-12T22:30:00Z")
         self.assertEqual(self.request.call_count, 4)

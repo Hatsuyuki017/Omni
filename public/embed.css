@@ -9,6 +9,8 @@
 .nav__item.is-on::before { transform:scaleX(1); }
 .nav__idx { width:auto; }
 .nav__badge:empty { display:none; }
+/* Omni's Customize menu already contains the embedded Quiz palette library. */
+.spine:has(#btnSettings[data-act=open-settings]) :is(.nav__idx, .nav__item[data-view=palette]) { display:none; }
 .spine__foot { flex-shrink:0; padding:0 18px; margin-left:auto; }
 @media (max-width:860px) {
   .spine { display:block; }

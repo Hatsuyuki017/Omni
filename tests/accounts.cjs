@@ -4,9 +4,8 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { fixture } = require('./fixture.cjs');
+const { fixture, tab } = require('./fixture.cjs');
 
-const tab = (page, name) => page.locator('[data-tab="'+name+'"]').click();
 const ownerPassword = 'isolated owner password';
 const memberPassword = 'isolated member password';
 async function submit(page, form, fields) {

@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>狩野派金碧障壁画</title>
+  <polyline points="2,5 7,7 12,5 17,7 22,5" fill="none" stroke="#2F5F3F"/><polyline points="2,19 7,21 12,19 17,21 22,19" fill="none" stroke="#2F5F3F"/><line x1="2" y1="5" x2="2" y2="19" stroke="#2F5F3F"/><line x1="7" y1="7" x2="7" y2="21" stroke="#2F5F3F"/><line x1="12" y1="5" x2="12" y2="19" stroke="#2F5F3F"/><line x1="17" y1="7" x2="17" y2="21" stroke="#2F5F3F"/><line x1="22" y1="5" x2="22" y2="19" stroke="#2F5F3F"/><path d="M2 10.5c3-1.5 5 1 8 0s5-1.5 12 0v3.5c-7-1.5-9 1-12 0s-5 1-8 0z" fill="#2F5F3F" opacity=".45"/>
+</svg>

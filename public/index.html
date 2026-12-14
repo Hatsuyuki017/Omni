@@ -11,8 +11,10 @@
 <link rel="stylesheet" href="apps/quiz/vendor/katex/katex.min.css">
 <link rel="stylesheet" href="omni.css">
 <link rel="stylesheet" href="blog.css">
+<link rel="stylesheet" href="research/research.css">
 <script src="apps/calendar/js/fonts.js"></script>
 <script src="apps/quiz/js/palettes.js"></script>
+<script src="apps/quiz/js/types.js"></script>
 <script src="apps/quiz/js/i18n.js"></script>
 <script src="apps/quiz/js/tex.js"></script>
 <script src="apps/quiz/js/md.js"></script>
@@ -23,11 +25,14 @@
 <a class="skip" href="#workspace" id="skip">跳到正文</a>
 <div class="shell">
   <aside class="spine">
-    <a href="#/overview" class="spine__mark">
-      <span id="spineIcon" class="spine__no" aria-hidden="true"></span>
-      <h1 class="spine__title">Omni</h1>
+    <div class="spine__mark">
+      <a href="#/overview" class="omni-brand">
+        <span id="spineIcon" class="spine__no" aria-hidden="true"></span>
+        <h1 class="spine__title">Omni</h1>
+      </a>
       <p class="spine__sub"></p>
-    </a>
+      <a class="linkbtn" id="homepage-link" href="#/profile" data-homepage-link></a>
+    </div>
     <nav class="nav" id="nav" aria-label="Omni"></nav>
     <div id="spineMotif" class="spine__motif" aria-hidden="true"></div>
     <div id="meter" class="spine__meter"></div>
@@ -39,6 +44,7 @@
     </footer>
   </aside>
   <main class="main" id="workspace" tabindex="-1">
+    <nav id="customize-nav" class="om-sections" data-section="customize" hidden></nav>
     <header class="topbar" id="heading">
       <div class="topbar__left">
         <h2 class="topbar__title" id="title"></h2>

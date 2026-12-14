@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>天气之子</title>
+  <line x1="12" y1="1" x2="12" y2="4" stroke="#2B6CB0"/><circle cx="12" cy="8" r="4.2" fill="none" stroke="#2B6CB0"/><circle cx="10.5" cy="7.8" r=".6" fill="#2B6CB0"/><circle cx="13.5" cy="7.8" r=".6" fill="#2B6CB0"/><path d="M11 9.6c.6.5 1.4.5 2 0" fill="none" stroke="#2B6CB0"/><path d="M8.6 11.6l-3.1 9.2c1.6-1 2.7-1 4.3 0 1.500-1 2.900-1 4.400 0 1.600-1 2.700-1 4.300 0l-3.100-9.200" fill="none" stroke="#2B6CB0"/><line x1="8.5" y1="12" x2="15.5" y2="12" stroke="#AE7B2C"/>
+</svg>

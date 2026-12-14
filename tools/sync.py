@@ -1,5 +1,6 @@
 """Refresh public web assets from the owner's pinned repositories, without editing the checkouts."""
 import argparse
+from collections import Counter
 import json
 import shutil
 import subprocess
@@ -29,10 +30,10 @@ def checkout(name):
     return dest
 
 
-def copy(repo, module, *files):
+def copy(repo, module, *files, page=True):
     source, dest = checkout(repo), APPS / module
     dest.mkdir(exist_ok=True, parents=True)
-    for name in ("index.html", *files):
+    for name in (("index.html", *files) if page else files):
         src = source / name
         if src.is_dir():
             shutil.copytree(src, dest / name, dirs_exist_ok=True)
@@ -53,14 +54,13 @@ def patch(path, *pairs):
 
 def web():
     calendar = copy("Stylish-Calendar", "calendar", "css", "js")
-    quiz = copy("Quizzz", "quiz", "banks", "css", "js", "templates", "vendor", "LICENSE")
-    embed = '<script src="../../embed.js"></script>\n</head>'
-    for dest in (calendar, quiz):
-        # Loading web fonts must never block the offline calendar or question bank.
-        page = dest / "index.html"
-        page.write_text("\n".join(line for line in page.read_text().splitlines()
-                                    if 'href="https://fonts.googleapis.com/css2' not in line) + "\n")
-        patch(page, ("</head>", embed))
+    # The desktop quiz has its own editor, import and account integration.
+    # Refresh data and third-party assets only, preserving its application code.
+    quiz = copy("Quizzz", "quiz", "banks", "vendor", "LICENSE", page=False)
+    page = calendar / "index.html"
+    page.write_text("\n".join(line for line in page.read_text().splitlines()
+                              if 'href="https://fonts.googleapis.com/css2' not in line) + "\n")
+    patch(page, ("</head>", '<script src="../../embed.js"></script>\n</head>'))
     patch(calendar / "index.html", ('<script src="js/store.js">',
         '<script src="../../ledger-bridge.js"></script>\n<script src="js/store.js">'))
     patch(calendar / "js/app.js",
@@ -73,41 +73,12 @@ def web():
         ("var base = { categoryId: catId, itemName: itemName,", "state.anchor = U.date(day);\n    var base = { categoryId: catId, itemName: itemName,"),
         ("var defStart = U.snap(now.getHours() * 60 + now.getMinutes(), Store.settings.snap || 15);",
          "var defStart = Math.min(1440 - (Store.settings.snap || 15), U.snap(now.getHours() * 60 + now.getMinutes(), Store.settings.snap || 15));"))
-    # Prefer the exact local KaTeX build provided by Quizzz, also when offline.
-    page = quiz / "index.html"
-    html = page.read_text()
-    page.write_text(html[:html.index("<!-- KaTeX")] + '<script src="vendor/katex/katex.min.js"></script>\n'
-                    + html[html.index('<script src="js/i18n.js">'):])
-    patch(quiz / "js/store.js", *[
-        ("root.localStorage." + method, "(root.parent.omniStorage || root.localStorage)." + method)
-        for method in ("getItem", "setItem", "removeItem")])
-    patch(quiz / "js/app.js",
-        ("nav.indexOf('zh') === 0 ? 'zh' : 'en'", "window.omniLang"),
-        ("QL.lang = QL.store.pref('lang', window.omniLang);", """if (root.parent.omniStorage) {
-      QL.langs.zh.dict['set.backupNote'] = '作答数据保存在 Omni 的本机账户中。';
-      QL.langs.en.dict['set.backupNote'] = 'Your attempts are saved in your local Omni account.';
-    }
-    QL.lang = QL.store.pref('lang', window.omniLang);"""),
-        ("QL.app = { init: init,", """QL.app = {
-    setLanguage: function (lang) {
-      if (QL.lang === lang || !QL.langs[lang]) return;
-      QL.lang = lang;
-      QL.store.setPref('lang', lang);
-      shell();
-      render(true);
-      if ($('sheet').open && $('backupText')) settingsSheet();
-    },
-    init: init,"""),
-        ("ready = true;", "ready = true;\n      root.dispatchEvent(new Event('quiz-ready'));"))
-    patch(quiz / "index.html", ('<script src="../../embed.js">',
-        '<script src="../calendar/js/fonts.js"></script>\n<script src="../../embed.js">'))
     # The overview needs counts, not the full contents of the banks.
     catalog = json.loads((quiz / "banks/catalog.json").read_text())
     for sem in catalog["semesters"]:
         for course in sem["courses"]:
             questions = json.loads((quiz / "banks" / course["bank"]).read_text())["questions"]
-            course["counts"] = {key: sum(q["type"] == key for q in questions)
-                                for key in ("true_false", "single_choice", "multiple_choice", "fill_blank")}
+            course["counts"] = dict(Counter(q["type"] for q in questions))
     (APPS / "courses.json").write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n")
 
 
