@@ -19,11 +19,18 @@ from urllib.parse import parse_qsl, quote, unquote
 
 from omni_db import Database, Problem, SESSION_TTL, appearance
 from omni_mail import MailService, MailError
+from omni_research import Research, ITEM_ID, MAX_FILE
+import omni_metadata
+from omni_experiments import Experiments
 
 ROOT = Path(__file__).resolve().parent
 LEDGER = Path.home() / "Library/Application Support/Study Ledger/ledger.json"
 DATA = LEDGER.parents[1] / "Omni"
 MAX_BODY = 16 * 1024 * 1024
+RESEARCH_BODY = 32 * 1024 * 1024
+# Static assets the sandboxed (opaque-origin) Notebook kernel frame may load with CORS.
+KERNEL_ASSET = re.compile(r"/(?:vendor/pyodide/[\w.+-]+|research/kernel(?:\.html|-worker\.js|-frame\.js))")
+ARXIV_PDF = re.compile(r"https://arxiv\.org/pdf/((?:\d{4}\.\d{4,5}|[a-z.-]+/\d{7})(?:v\d+)?)(?:\.pdf)?", re.I)
 # Only the published pages and their photos from the private checkout.
 NOTE_FILE = re.compile(r"(?:(?:[\w-]+/)?index(?:\.zh)?\.html|[\w-]+/slides/[\w-]+\.jpg)")
 
@@ -89,6 +96,8 @@ class OmniServer(ThreadingHTTPServer):
             data = DATA if ledger == LEDGER else ledger.with_suffix(".omni")
         self.db = Database(data)
         self.mail = MailService(data)
+        self.research = Research(self.db)
+        self.experiments = Experiments(self.db, lambda body: write_ledger(ledger.with_name("omni-experiments.json"), body))
         self.appearance_file = ledger.with_name("omni-appearance.json")
         self.appearance_lock = threading.Lock()
         self.ledger = ledger
@@ -96,15 +105,28 @@ class OmniServer(ThreadingHTTPServer):
         self.public = public
         self.notes = notes
         super().__init__(("127.0.0.1", port), Handler)
+        with self.db.connect() as conn:
+            if conn.execute("SELECT 1 FROM experiment_mirrors LIMIT 1").fetchone():
+                self.experiments.start()
+
+    def server_close(self):
+        self.experiments.stop.set()
+        super().server_close()
 
 
 class Handler(BaseHTTPRequestHandler):
+    app_name = "omni"
     timeout = 10
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        if self.kernel_asset():
+            # Public runtime files only: the sandboxed kernel has an opaque origin.
+            self.send_header("Cross-Origin-Resource-Policy", "cross-origin")
+            self.send_header("Access-Control-Allow-Origin", "*")
+        else:
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("X-Frame-Options", "SAMEORIGIN")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy", "frame-ancestors 'self'; base-uri 'self'; object-src 'none'")
@@ -117,7 +139,13 @@ class Handler(BaseHTTPRequestHandler):
         suffix = f":{port}" if port != 80 else ""
         if host not in ("127.0.0.1" + suffix, "localhost" + suffix):
             return False
-        return self.headers.get("Origin", "http://" + host) == "http://" + host
+        origin = self.headers.get("Origin", "http://" + host)
+        if origin == "null" and self.command in ("GET", "HEAD") and self.kernel_asset():
+            return True
+        return origin == "http://" + host
+
+    def kernel_asset(self):
+        return bool(KERNEL_ASSET.fullmatch(self.path.partition("?")[0]))
 
     def respond(self, status, body=b"", tag=None):
         self.send_response(status)
@@ -144,7 +172,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(403)
         path, _, query = self.path.partition("?")
         if path == "/api/health":
-            return self.respond(200, b'{"ok":true,"app":"omni"}')
+            return self.reply({"ok": True, "app": self.app_name})
         if path.startswith("/api/"):
             if path != "/api/mail/callback" and self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
                 return self.respond(403)
@@ -159,9 +187,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed() or self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
             return self.respond(403)
-        self.dispatch(self.path)
+        path, _, query = self.path.partition("?")
+        self.dispatch(path, query)
 
     do_PUT = do_POST
+    do_DELETE = do_POST
 
     def identity(self):
         cookie = SimpleCookie()
@@ -182,14 +212,18 @@ class Handler(BaseHTTPRequestHandler):
         except (sqlite3.Error, OSError):
             self.reply({"error": "storage"}, 500)
 
-    def read_body(self, limit=MAX_BODY):
-        if self.headers.get_content_type() != "application/json":
-            raise Problem("json_required", 415)
+    def body_size(self, limit):
         if "Transfer-Encoding" in self.headers or "Content-Length" not in self.headers:
             raise Problem("size_required", 411)
         size = int(self.headers["Content-Length"])
         if not 0 < size <= limit:
             raise Problem("size_limit", 413)
+        return size
+
+    def read_body(self, limit=MAX_BODY):
+        if self.headers.get_content_type() != "application/json":
+            raise Problem("json_required", 415)
+        size = self.body_size(limit)
         body = self.rfile.read(size)
         if len(body) != size:
             raise Problem("incomplete")
@@ -197,6 +231,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def api(self, path, query):
         db, mail = self.server.db, self.server.mail
+        if path == "/api/omni/agent" and self.command == "POST":
+            return self.reply(self.server.experiments.report(
+                self.headers.get("Authorization", ""), json.loads(self.read_body(128 * 1024))))
         user = self.identity()
         method = "GET" if self.command == "HEAD" else self.command
         action = (method, path)
@@ -220,6 +257,14 @@ class Handler(BaseHTTPRequestHandler):
             uid = user["id"]
             if path.startswith("/api/mail") and not user["protected"]:
                 raise Problem("password_required", 403)
+            if path == "/api/omni/experiments":
+                if self.headers.get("X-Omni-User") != uid:
+                    raise Problem("signed_out", 401)
+                if method == "GET":
+                    return self.reply(self.server.experiments.snapshot(uid))
+                if method == "POST":
+                    return self.reply(self.server.experiments.handle(uid, json.loads(self.read_body(8192))))
+                raise Problem("method", 405)
             if path == "/api/ledger":
                 ledger = self.server.ledger if user["owner"] else db.root / uid / "ledger.json"
                 if method == "GET":
@@ -239,6 +284,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(404)
             if action == ("GET", "/api/mail"):
                 return self.reply(mail.summary(uid))
+            if path.startswith("/api/research/"):
+                return self.research_api(uid, method, path[len("/api/research/"):], query)
         if method not in ("POST", "PUT"):
             return self.respond(404)
         data = json.loads(self.read_body().decode("utf-8"))
@@ -275,6 +322,145 @@ class Handler(BaseHTTPRequestHandler):
         else:
             return self.respond(404)
         self.respond(204)
+
+    def research_api(self, uid, method, path, query):
+        """Literature, notes, ink, notebooks and files. Every call is scoped to the signed-in account."""
+        store = self.server.research
+        params = dict(parse_qsl(query, max_num_fields=20))
+        parts = path.split("/")
+        json_body = lambda: json.loads(self.read_body(RESEARCH_BODY).decode("utf-8"))
+        if method == "GET" and path == "items":
+            return self.reply(store.list(uid, trash=params.get("trash") == "1"))
+        if parts[0] == "items" and len(parts) >= 2 and ITEM_ID.fullmatch(parts[1]):
+            item_id = parts[1]
+            if len(parts) == 2:
+                if method == "GET":
+                    return self.reply(store.get(uid, item_id))
+                if method == "PUT":
+                    data = json_body()
+                    if not isinstance(data, dict):
+                        raise Problem("invalid_item", 422)
+                    return self.reply(store.save(uid, item_id, data))
+                if method == "DELETE":
+                    if params.get("purge") == "1":
+                        return self.reply(store.purge(uid, item_id))
+                    return self.reply(store.trash(uid, item_id))
+            if parts[2:] == ["restore"] and method == "POST":
+                return self.reply(store.trash(uid, item_id, restore=True))
+            if parts[2:] == ["history"] and method == "GET":
+                return self.reply(store.history(uid, item_id))
+            if len(parts) == 4 and parts[2] == "history" and parts[3].isdigit() and method == "GET":
+                return self.reply(store.history(uid, item_id, int(parts[3])))
+        if path == "positions" and method == "GET":
+            return self.reply(store.positions(uid))
+        if parts[0] == "positions" and len(parts) == 2:
+            if method == "GET":
+                return self.reply(store.position(uid, parts[1]))
+            if method == "PUT":
+                return self.reply(store.position(uid, parts[1], json.loads(self.read_body(64 * 1024).decode())))
+        if path == "search" and method == "GET":
+            kinds = set(params["kinds"].split(",")) if params.get("kinds") else None
+            return self.reply(store.search(uid, params.get("q", ""), kinds))
+        if path == "files" and method == "POST":
+            size = self.body_size(MAX_FILE)
+            return self.reply(store.store(uid, self.rfile, size, self.headers.get_content_type()))
+        if parts[0] == "files" and len(parts) == 2 and method == "GET":
+            return self.send_research_file(*store.open_file(uid, parts[1]), params.get("name", ""))
+        if parts[0] == "files" and len(parts) == 3 and parts[2] == "goodnotes" and method == "POST":
+            return self.reply(store.inspect_goodnotes(uid, parts[1]))
+        if path == "metadata" and method == "POST":
+            data = self.json_object()
+            return self.reply(omni_metadata.lookup(data.get("id", "")))
+        if path == "fetch-pdf" and method == "POST":
+            data = self.json_object()
+            match = ARXIV_PDF.fullmatch(str(data.get("url", "")))
+            if not match:
+                raise Problem("unsupported_source", 422)
+            return self.reply(self.fetch_arxiv_pdf(uid, match.group(1)))
+        if path == "export" and method == "GET":
+            blob = store.export(uid, params.get("id") or None)
+            name = "omni-research-" + (params.get("id") or "library") + ".zip"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(len(blob)))
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(blob)
+            return
+        if path == "import" and method == "POST":
+            if self.headers.get_content_type() != "application/zip":
+                raise Problem("zip_required", 415)
+            size = self.body_size(MAX_FILE)
+            blob = self.rfile.read(size)
+            if len(blob) != size:
+                raise Problem("incomplete")
+            return self.reply(store.restore(uid, blob, overwrite=params.get("overwrite") == "1"))
+        if path == "collect" and method == "POST":
+            return self.reply({"removed": store.collect(uid)})
+        return self.respond(404)
+
+    def json_object(self):
+        data = json.loads(self.read_body().decode("utf-8"))
+        if not isinstance(data, dict):
+            raise Problem("invalid_data")
+        return data
+
+    def fetch_arxiv_pdf(self, uid, identifier):
+        """Download an open arXiv PDF the user asked for into their own file store."""
+        import urllib.request
+        request = urllib.request.Request("https://arxiv.org/pdf/" + identifier,
+                                         headers={"User-Agent": omni_metadata.AGENT})
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                size = int(response.headers.get("Content-Length") or 0)
+                if size:
+                    return self.server.research.store(uid, response, size, "application/pdf")
+                data = response.read(MAX_FILE + 1)
+        except OSError:
+            raise Problem("download_failed", 502) from None
+        import io
+        return self.server.research.store(uid, io.BytesIO(data), len(data), "application/pdf")
+
+    def send_research_file(self, path, size, mime, name):
+        """Serve a stored file with byte ranges so large PDFs open quickly."""
+        start, end = 0, size - 1
+        ranged = self.headers.get("Range", "")
+        match = re.fullmatch(r"bytes=(\d*)-(\d*)", ranged.strip())
+        if match and (match.group(1) or match.group(2)):
+            if match.group(1):
+                start = int(match.group(1))
+                end = min(int(match.group(2)), size - 1) if match.group(2) else size - 1
+            else:
+                start = max(0, size - int(match.group(2)))
+            if start > end or start >= size:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                return self.end_headers()
+        safe = re.sub(r'[^\w. ()\[\]-]+', "_", name)[:120]
+        # Uploaded HTML or SVG must never run as a page on this origin.
+        if mime not in ("application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp",
+                        "text/plain", "text/csv", "application/json"):
+            mime = "application/octet-stream"
+        with path.open("rb") as source:
+            source.seek(start)
+            self.send_response(206 if match and ranged else 200)
+            self.send_header("Content-Type", mime)
+            self.send_header("Content-Length", str(end - start + 1))
+            self.send_header("Accept-Ranges", "bytes")
+            if match and ranged:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            if safe:
+                self.send_header("Content-Disposition", f'inline; filename="{safe}"')
+            self.end_headers()
+            if self.command != "HEAD":
+                remaining = end - start + 1
+                while remaining:
+                    chunk = source.read(min(1 << 20, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
 
     def get_ledger(self, path):
         try:

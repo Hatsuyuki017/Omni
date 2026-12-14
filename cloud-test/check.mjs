@@ -90,6 +90,8 @@ try {
     for (const child of children) assert.equal(QL.omni.parentPage(child),parent,child);
   }
   assert.equal(QL.omni.route('/quiz'),'home');
+  assert.equal(QL.omni.route('/experiments'),'account');
+  assert.equal(QL.omni.parentPage('experiments'),'research');
   assert.equal(QL.omni.route('/research/library'),'research');
   assert.equal((await (await request('/omni/templates/all-types.zh.json')).json()).questions.length,11);
   const password = 'A7' + randomBytes(8).toString('hex');
@@ -98,10 +100,29 @@ try {
     school:'清华大学', department:'计算机科学与技术系', major:'计算机科学与技术', grade:'2025级'
   });
   identity = {cookie:cookie(registration), uid:(await registration.json()).user.uid};
+  const experiments = '/api/omni/experiments';
+  const {device,token} = await (await request(experiments,{action:'create',kind:'cloud',name:'QA GPU'})).json();
+  const now=Date.now();
+  const run={id:'sample01',name:'Example',project:'Demo',command:'python train.py',started:now,
+    updated:now,status:'running',step:7,total:10,metrics:{loss:0.1}};
+  async function postDevice(payload, status, admission=gate) {
+    const body=JSON.stringify(payload);
+    const headers={origin,authorization:'Bearer '+token,'content-type':'application/json',
+      'content-length':String(Buffer.byteLength(body))};
+    if (admission) headers.cookie=admission;
+    const res=await app.fetch(new Request(origin+'/api/omni/agent',{method:'POST',headers,body}));
+    assert.equal(res.status,status,'Device submission');
+  }
+  const sample={sampledAt:now,gpu:[],run};
+  await postDevice(sample,401,'');
+  await request('/api/omni/agent',sample,401);
+  await postDevice(sample,200);
+  assert.equal((await (await request(experiments)).json()).runs[0].step,7);
   const item = '/api/research/items/doc-omnitest';
   const note = {version:0,kind:'doc',title:'QA reference',body:{text:'Sync test'}};
   await request(item,note,200,'PUT');
   await request(item,note,409,'PUT');
+  await request(experiments,{action:'link',device,id:run.id,links:['doc-omnitest']});
   const archive = await (await request('/api/research/export')).arrayBuffer();
   assert.equal(Buffer.from(archive).subarray(0,2).toString(),'PK');
   const calendar = {v:2, entries:[], settings:{}, categories:[]};
@@ -118,12 +139,23 @@ try {
   assert.deepEqual((await (await request('/api/practice')).json()).data, practice);
   assert.deepEqual((await (await request('/api/omni/calendar')).json()).data, calendar);
   assert.equal((await (await request(item)).json()).body.text,note.body.text);
+  const complete={...sample,run:{...run,status:'completed',step:10}};
+  await postDevice(complete,200);
+  await postDevice(sample,200);
+  const detail={action:'detail',device,id:run.id};
+  const saved=(await (await request(experiments,detail)).json()).run;
+  assert.equal(saved.status,'completed');
+  assert.deepEqual(saved.links,['doc-omnitest']);
+  await request(experiments,{action:'revoke',device});
+  await postDevice(sample,401);
   const first=identity;
   await request('/api/logout',{});
   identity=null;
   const other=await request('/api/register',{username:'OmniSecond',password});
   identity={cookie:cookie(other),uid:(await other.json()).user.uid};
   assert.notEqual(first.uid,identity.uid);
+  assert.deepEqual((await (await request(experiments)).json()).runs,[]);
+  await request(experiments,detail,404);
   await request(item,null,404);
   await request('/api/research/export?account='+first.uid,null,403);
   await request(item,note,200,'PUT');
@@ -136,7 +168,7 @@ try {
   await request(item,null,200,'DELETE');
   await request('/api/logout', {});
   await request('/api/practice', null, 401);
-  console.log('Omni test bundle OK: gate, same-origin assets, account, practice, calendar, restart, research, account isolation, deletion, mail isolation');
+  console.log('Omni test bundle OK: gate, same-origin assets, account, practice, calendar, restart, research, account isolation, deletion, mail isolation, experiments, device revocation');
 } finally {
   app?.close();
   rmSync(tmp, {recursive:true, force:true});

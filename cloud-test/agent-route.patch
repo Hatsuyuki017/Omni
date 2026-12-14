@@ -1,0 +1,32 @@
+--- a/server/app.mjs
++++ b/server/app.mjs
+@@ -373,6 +373,11 @@
+     if (path.startsWith('/api/public/')) missing();
+     const origin = req.headers.get('origin');
+     if ((!get || origin) && origin !== accountOrigin) reject(403,'来源不匹配');
++    if (policy.name==='omni.agent') {
++      if (!omni.agent) missing();
++      throttle('agent-address:'+address,6000);
++      return json(await omni.agent(req.headers.get('authorization'),()=>readBody(req,policy.body)));
++    }
+     const key = req.headers.get('cookie')?.split(/;\s*/).find(s=>s.startsWith(cookie+'='))?.slice(cookie.length+1);
+     const sessionDigest = digest(key || '');
+     const passwordReset=path.match(/^\/api\/reset\/(request|confirm)$/);
+--- a/server/policy.mjs
++++ b/server/policy.mjs
+@@ -4,6 +4,7 @@
+ //          optional – works for guests and signed-in users
+ //          session – a valid account session (401 otherwise)
+ //          owner   – the site owner only (403 otherwise)
++//          device  – scoped Omni bearer token, never a browser session
+ //          oauth   – provider callback, bound to the initiating session inside the handler
+ // hosts:   account – only the account origins; both – also the read-only public API host
+ // origin:  same-origin requirement for state-changing or credentialed calls
+@@ -27,6 +28,7 @@
+   {name: 'public.versions', method: 'GET', pattern: new RegExp('^/api/public/public-' + id + '/versions(?:/\\d+)?$'), access: 'public', hosts: 'both', origin: false, body: 0, cache: 'public-short', limit: 'public'},
+   {name: 'reset', method: 'POST', pattern: /^\/api\/reset\/(?:request|confirm)$/, access: 'public', hosts: 'account', origin: true, body: 4 * KB, cache: 'no-store', limit: 'reset,forgot'},
+   {name: 'auth', method: 'POST', pattern: /^\/api\/(?:register|login|activate)$/, access: 'public', hosts: 'account', origin: true, body: 8 * KB, cache: 'no-store', limit: 'address,signup,login'},
++  {name: 'omni.agent', method: 'POST', pattern: /^\/api\/omni\/agent$/, access: 'device', hosts: 'account', origin: true, body: 128 * KB, cache: 'no-store', limit: 'agent-address'},
+   {name: 'omni.callback', method: 'GET', pattern: /^\/api\/omni\/outlook\/callback$/, access: 'oauth', hosts: 'account', origin: false, body: 0, cache: 'no-store', limit: ''},
+   {name: 'omni.certificate', method: 'GET', pattern: /^\/api\/omni\/outlook\/certificate\.cer$/, access: 'public', hosts: 'account', origin: false, body: 0, cache: 'no-store', limit: ''},
+   // The web client posts an empty JSON object when signing out.

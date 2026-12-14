@@ -7,19 +7,23 @@ import { user, api, openSession, saveAppearance, watchSession, warning } from '.
 import { createHomepage } from './homepage.js';
 import { listPosts } from './blog.js';
 
+import { experiments, closeExperiments } from './experiment-page.js';
+
 const tabs = [
   ['overview', '总览','Overview'],
   ['profile', '个人主页','Homepage'],
   ['calendar','日历','Calendar'],
   ['quiz','刷题平台','Practice'],
   ['learning','学习记录与反思','Learning & reflections'],
+  ['research','科研','Research'],
+  ['experiments','实验监控','Experiments'],
   ['palette','配色','Palettes'],
   ['fonts','字体','Typography']
 ];
-const roman = ['i','ii','iii','iv','v','vi','vii','viii'];
+const roman = ['i','ii','iii','iv','v','vi','vii','viii','ix','x'];
 const frames = new Map();
 let active, routeVersion = 0, lastQuiz = '#home', category;
-let measured, notesReady, dataReady, homepage;
+let measured, notesReady, dataReady, homepage, researchModule;
 
 function navigation() {
   document.documentElement.lang = t('zh-CN','en');
@@ -147,6 +151,7 @@ async function route() {
   });
   const tab = tabs.find(row => row[0] === parts[0]) || tabs[0];
   active = tab[0];
+  closeExperiments();
   measured?.disconnect();
   document.title = t(tab[1],tab[2]) + ' · Omni';
   for (const link of $('nav').children) {
@@ -157,6 +162,8 @@ async function route() {
       link.scrollIntoView({block:'nearest',inline:'nearest'});
     } else link.removeAttribute('aria-current');
   }
+  if (active !== 'research') researchModule?.leaveResearch();
+  $('view').classList.remove('rs-view');
   $('archive-nav')?.remove();
   for (const frame of frames.values()) frame.hidden = true;
   $('view').replaceChildren();
@@ -173,6 +180,12 @@ async function route() {
   if (active === 'calendar') return openCalendar(parts);
   if (active === 'quiz' || active === 'palette') return openQuiz(parts);
   if (active === 'fonts') return fonts();
+  if (active === 'experiments') return experiments(null, parts[1]);
+  if (active === 'research') {
+    researchModule = await import('./research/index.js');
+    if (routeVersion === version) researchModule.research(parts);
+    return;
+  }
   if (active === 'learning') {
     if (!parts[1]) parts[1] = category || (listPosts().length ? 'blog' : 'conference');
     category = parts[1];

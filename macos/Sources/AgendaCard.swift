@@ -55,6 +55,12 @@ struct AgendaCard: View {
                 placeholder
             } else {
                 schedule
+                    .frame(height: plan.experiments.count >= 2 ? 100 : nil)
+            }
+            if !plan.experiments.isEmpty {
+                rule
+                experimentSummary
+                    .frame(maxHeight: plan.experiments.count >= 2 ? .infinity : nil)
             }
             rule
             HStack(spacing: 7) {
@@ -83,6 +89,50 @@ struct AgendaCard: View {
 
     private var rule: some View {
         Rectangle().fill(ink.opacity(0.16)).frame(height: 1)
+    }
+
+    private var experimentSummary: some View {
+        Button { open(.experiments) } label: {
+            VStack(spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("iii").font(plan.fonts.mono(11)).foregroundStyle(accent)
+                        .lineLimit(1).minimumScaleFactor(0.75).frame(width: 17, alignment: .leading)
+                    Text(text("实验监控", "Experiments")).font(plan.fonts.text(14, bold: true))
+                    Spacer()
+                    Text(verbatim: String(plan.experiments.count)).font(plan.fonts.mono(12))
+                    Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .semibold))
+                }
+                ForEach(plan.experiments.prefix(2).indices, id: \.self) { index in
+                    let run = plan.experiments[index]
+                    VStack(spacing: 3) {
+                        HStack(spacing: 8) {
+                            Text(verbatim: run.name).font(plan.fonts.text(13))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            if let fraction = run.fraction {
+                                Text(verbatim: "\(Int((fraction * 100).rounded()))%").font(plan.fonts.mono(12))
+                                    .foregroundStyle(run.stale ? muted : accent).fixedSize()
+                            }
+                            Text(verbatim: run.remaining).font(plan.fonts.text(12)).foregroundStyle(muted).fixedSize()
+                        }
+                        .lineLimit(1)
+                        if let fraction = run.fraction {
+                            GeometryReader { bounds in
+                                Capsule().fill(ink.opacity(0.09))
+                                    .overlay(alignment: .leading) {
+                                        Capsule().fill(run.stale ? muted : accent).frame(width: bounds.size.width * fraction)
+                                    }
+                            }
+                            .frame(height: 3)
+                        }
+                    }
+                    .help(run.detail)
+                }
+            }
+            .padding(.horizontal, 20).padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .disabled(loading)
     }
 
     private func heading(_ number: String, _ title: String, _ note: String) -> some View {
@@ -139,7 +189,7 @@ struct AgendaCard: View {
     private var schedule: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 0) {
+                VStack(spacing: 0) {
                     ForEach(plan.rows.indices, id: \.self) { i in
                         row(plan.rows[i], phase: plan.phase(i)).id(i)
                     }

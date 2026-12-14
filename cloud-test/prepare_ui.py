@@ -109,7 +109,7 @@ def _workspace(js):
     js.edit("Omni 与 Quiz Ledger 共用账号、密码、UID 和练习进度。", "测试账号和练习进度仅在本站使用。")
     js.edit("Omni and Quiz Ledger share your account, password, UID and practice history.",
             "Your test account and practice history stay on this site.")
-    js.edit("document.title=QL.t('nav.'+name)", "document.title='[测试] '+QL.t('nav.'+name)")
+    js.edit("document.title=QL.t(name===", "document.title='[测试] '+QL.t(name===")
     # A saved homepage can exercise the feature without leaving the Omni test site.
     js.edit("    const {hostname} = new URL(value);", """    const {hostname, origin, pathname} = new URL(value);
     if (origin !== location.origin || pathname !== '/omni/') return false;""")

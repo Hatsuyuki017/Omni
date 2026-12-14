@@ -39,6 +39,8 @@ def build(dest, repo=None, runtime=None):
     dest = dest.resolve()
     dest.mkdir(mode=0o700, parents=True, exist_ok=False)
     export_quiz(dest, repo)
+    # Only the disposable export is patched. Keep the pinned Quiz branch unchanged.
+    subprocess.run(['git', 'apply', str(HERE / 'agent-route.patch')], cwd=dest, check=True)
     module = dest / 'server/omni'
     subprocess.run([sys.executable, '-B', str(ROOT / 'cloud/build.py'), str(module)], check=True)
     prepare_ui(dest)

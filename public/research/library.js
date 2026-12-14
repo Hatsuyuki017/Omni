@@ -220,7 +220,7 @@ export async function libraryView(root, scope = 'all', arg = '') {
     <section class="rs-main" data-drop>
       <header class="rs-toolbar">
         <h3 class="rs-h">${esc(title)}</h3>
-        ${project ? `<button class="btn btn--sm btn--ghost" data-act="edit-project">${t('编辑项目', 'Edit project')}</button>` : ''}
+        ${project ? `<a class="btn btn--sm" href="#/experiments/${project.id}">${t('关联实验', 'Linked runs')}</a><button class="btn btn--sm btn--ghost" data-act="edit-project">${t('编辑项目', 'Edit project')}</button>` : ''}
         <span class="spacer"></span>
         <button class="btn btn--sm" data-act="add-id">${t('DOI / arXiv 添加', 'Add by DOI / arXiv')}</button>
         <button class="btn btn--sm" data-act="new">${t('手动新建', 'New entry')}</button>
@@ -473,6 +473,7 @@ export function paperHeader(paper, tab) {
         ${b.doi ? ` · <a href="https://doi.org/${esc(b.doi)}" target="_blank" rel="noopener noreferrer">doi:${esc(b.doi)}</a>` : ''}</p>
     </div>
     <div class="rs-paper-head__actions">
+      <a class="btn btn--sm" href="#/experiments/${paper.id}">${t('关联实验', 'Linked runs')}</a>
       <button class="rs-star" data-paper-star aria-pressed="${!!b.starred}" title="${t('收藏', 'Star')}">${b.starred ? '★' : '☆'}</button>
       <select data-paper-status aria-label="${t('阅读状态', 'Reading status')}">${['unread', 'reading', 'read']
         .map(s => `<option value="${s}" ${(b.status || 'unread') === s ? 'selected' : ''}>${statusLabel(s)}</option>`).join('')}</select>

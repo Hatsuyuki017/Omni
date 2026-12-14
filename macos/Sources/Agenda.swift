@@ -63,6 +63,51 @@ struct OmniAppearance: Decodable {
     }
 }
 
+// Owner-only snapshot. Terminal runs never displace a running experiment.
+struct ExperimentSummary: Decodable {
+    struct Run: Decodable {
+        let name, status: String
+        let project: String?
+        let step, total, eta: Double?
+        let updated: Double
+        let offline: Bool
+    }
+
+    let updated: Double
+    let runs: [Run]
+
+    struct Row: Equatable {
+        let name, detail, remaining: String
+        let fraction: Double?
+        let stale: Bool
+    }
+
+    func rows(at date: Date, language: InterfaceLanguage) -> [Row] {
+        let now = date.timeIntervalSince1970
+        let snapshotAge = now - updated / 1000
+        return runs.filter { $0.status == "running" }.sorted { $0.updated > $1.updated }.map { run in
+            let age = now - run.updated / 1000
+            let stale = run.offline || !(-90...90).contains(snapshotAge) || !(-90...90).contains(age)
+            var fraction: Double?
+            if let total = run.total, let step = run.step, total > 0, step >= 0 {
+                fraction = min(1, step / total)
+            }
+            let remaining: String
+            if stale {
+                remaining = language.text("数据过期", "Stale")
+            } else if let eta = run.eta, eta >= 0, eta < 315_360_000 {
+                let minutes = Int(ceil((eta - max(0, age)) / 60))
+                let time = minutes >= 60 ? "\(minutes / 60)h \(minutes % 60)m" : "\(minutes)m"
+                remaining = minutes > 0 ? language.text("约 \(time)", "~\(time)") : language.text("估算中", "Estimating")
+            } else {
+                remaining = language.text("运行中", "Running")
+            }
+            let detail = [run.project?.nonblank, run.name].compactMap { $0 }.joined(separator: " · ")
+            return Row(name: run.name, detail: detail, remaining: remaining, fraction: fraction, stale: stale)
+        }
+    }
+}
+
 struct Agenda: Equatable {
     enum Phase { case past, current, next, later }
 
@@ -78,11 +123,14 @@ struct Agenda: Equatable {
     let weekday: String
     let minute: Int
     let rows: [Row]
+    let experiments: [ExperimentSummary.Row]
     let unreadable: Bool
 
-    init(_ ledger: Ledger?, at date: Date, zone: TimeZone = .autoupdatingCurrent, appearance: OmniAppearance? = nil) {
+    init(_ ledger: Ledger?, at date: Date, zone: TimeZone = .autoupdatingCurrent,
+         appearance: OmniAppearance? = nil, experiments: ExperimentSummary? = nil) {
         let language = appearance?.lang ?? .zh
         self.language = language
+        self.experiments = experiments?.rows(at: date, language: language) ?? []
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         calendar.locale = Locale(identifier: "en_AU")
@@ -174,11 +222,13 @@ private struct CachedFile<Value: Decodable> {
 actor LedgerReader {
     private var ledger: CachedFile<Ledger>
     private var appearance: CachedFile<OmniAppearance>
+    private var experiments: CachedFile<ExperimentSummary>
 
     init(file: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Study Ledger/ledger.json")) {
+            .appendingPathComponent("Omni QA/ledger.json")) {
         ledger = CachedFile(file)
         appearance = CachedFile(file.deletingLastPathComponent().appendingPathComponent("omni-appearance.json"))
+        experiments = CachedFile(file.deletingLastPathComponent().appendingPathComponent("omni-experiments.json"))
     }
 
     func read() -> Ledger? {
@@ -188,6 +238,6 @@ actor LedgerReader {
     }
 
     func agenda(at date: Date = Date(), zone: TimeZone = .autoupdatingCurrent) -> Agenda {
-        Agenda(read(), at: date, zone: zone, appearance: try? appearance.read())
+        Agenda(read(), at: date, zone: zone, appearance: try? appearance.read(), experiments: try? experiments.read())
     }
 }

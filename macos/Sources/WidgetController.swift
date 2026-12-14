@@ -79,6 +79,7 @@ private final class WidgetController: NSObject, NSApplicationDelegate, NSMenuDel
         }
         add(text("打开 Omni 日历", "Open Omni Calendar"), #selector(calendar))
         add(text("新建计划…", "New Entry…"), #selector(newEntry), "n")
+        add(text("实验监控", "Experiments"), #selector(experiments))
         menu.addItem(.separator())
         add(panel.isVisible ? text("隐藏小组件", "Hide Widget") : text("显示小组件", "Show Widget"), #selector(togglePanel))
         add(floating ? text("固定到桌面", "Pin to Desktop") : text("置于最前", "Float on Top"), #selector(toggleLevel))
@@ -96,6 +97,7 @@ private final class WidgetController: NSObject, NSApplicationDelegate, NSMenuDel
     @objc private func quit() { NSApp.terminate(nil) }
     @objc private func calendar() { open(.calendar) }
     @objc private func newEntry() { open(.new) }
+    @objc private func experiments() { open(.experiments) }
 
     @objc private func togglePanel() {
         if panel.isVisible { panel.orderOut(nil) }
@@ -122,7 +124,7 @@ private final class WidgetController: NSObject, NSApplicationDelegate, NSMenuDel
                 NSWorkspace.shared.open(link.url)
             } catch {
                 let alert = NSAlert()
-                alert.messageText = agenda.language.text("无法打开 Omni 日历", "Could not open Omni Calendar")
+                alert.messageText = agenda.language.text("无法打开 Omni", "Could not open Omni")
                 alert.informativeText = (error as? OmniServer.ServerError)?.message(agenda.language) ?? error.localizedDescription
                 alert.runModal()
             }

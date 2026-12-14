@@ -5,7 +5,7 @@ WORKDIR /src
 COPY cloud-test/runtime.py cloud-test/runtime.json cloud-test/
 RUN python3 -B cloud-test/runtime.py /runtime
 COPY omni_db.py omni_metadata.py omni_research.py ./
-COPY public/icon.svg public/
+COPY public/icon.svg public/experiments.js public/experiments.css public/
 COPY public/apps/quiz/js/palettes.js public/apps/quiz/js/
 COPY public/research/ public/research/
 COPY public/vendor/pdfjs/ public/vendor/pdfjs/
