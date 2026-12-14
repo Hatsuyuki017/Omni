@@ -47,6 +47,17 @@ PATH=<venv>/bin:$PATH OMNI=../Omni node --test --test-concurrency=1 tests/browse
 | Quiz 完整 CI（`tools/ci.py --omni ../Omni`） | Node 135、Python 12、Omni Python 52 | 0 | 0 |
 | Quiz 云端浏览器测试（`research.e2e.mjs`、`research-flow.e2e.mjs`） | 6 | 0 | 0 |
 
+合入 `main` 之后（ebe08e7）又跑了一遍：
+
+| 套件 | 通过 | 失败 | 跳过 |
+| --- | --- | --- | --- |
+| Omni Python（含 `main` 新增的实验和 Agent 测试） | 67 | 0 | 0 |
+| 云端科研后端 | 25 | 0 | 0 |
+| Omni Node 单元测试 | 23 | 0 | 1 |
+| Omni 浏览器测试（含 `main` 新增的实验监控） | 第 1 次 46，第 2 次 47 | 第 1 次 1，第 2 次 0 | 1 |
+
+第 1 次失败的是 `research-notebook.cjs` 第 1 项（第一轮已有的用例），在 8 秒内等不到「运行中已保存」的状态。随后单独运行 3 次都通过，整组再跑一次也全部通过，暂记为与机器负载有关的偶发超时。
+
 偶发问题：`research.cjs` 的「global search」在一次连续运行中失败过 1 次。之后单独运行 3 次、整组运行 2 次都通过。没有拿到失败输出，原因未查明，暂记为偶发。
 
 ### 第二轮新增测试

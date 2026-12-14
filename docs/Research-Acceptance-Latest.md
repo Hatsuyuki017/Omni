@@ -19,7 +19,9 @@
 
 验证范围：
 
-- Omni `claude/research-fixes` 分支：代码最后一次改动在 90e0b2a，之后只提交了文档。
+- Omni `claude/research-fixes` 分支：本轮修复的代码最后一次改动在 90e0b2a。
+  - 之后合入了 Omni `main` 在此期间新增的实验监控和科研导航重构（193b525），见合并提交 ebe08e7。
+  - 合并后重新跑了全部测试。
 - Quiz `claude/research-fixes` 分支：资源由 Omni 分支构建，`source.txt` 指向 Omni 分支的最新提交。
 - 全部使用合成数据和临时库。
 

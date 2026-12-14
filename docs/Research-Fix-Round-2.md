@@ -190,6 +190,18 @@
 
 ---
 
+## 与 main 的合并（ebe08e7）
+
+修复期间，Omni `main` 新增了实验监控和科研导航重构（fbbde77、193b525），Quiz `hatsuyuki-backend` 发布了这两个版本（e3e972b、923b714），两个 PR 因此出现冲突。处理方式如下：
+
+- **Omni**：把 `main` 合入本分支，冲突有 3 处。
+  - `cloud/workspace.js`：采用 `main` 的 `showResearch`，保留第一轮的路由段只解码一次。
+  - `public/omni.js`：采用 `main` 的 `researchNavigation` 和 `exitResearch`。退出登录仍会等科研视图先保存（`window.omniResearchLeaving`）。
+  - `public/research/index.js`：采用 `main` 去掉视图内子导航后的 `frame`，科研根节点仍带 `data-scope`。移到 `navigation.js` 的导航栏也加上同样的 scope（P0-2）。
+- **Quiz**：把 `hatsuyuki-backend` 合入本分支。冲突都在生成文件中，用官方脚本按合并后的 Omni 重新生成，没有手改。
+
+合并后的回归结果见[回归测试](Research-Regression-Testing.md)。
+
 ## 合并顺序与 CI
 
 1. **Omni**：PR #2 以快进方式合入 `main`。
