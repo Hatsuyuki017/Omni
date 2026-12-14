@@ -34,7 +34,7 @@ def calendar():
 
 def build(dest):
     dest.mkdir(exist_ok=True, parents=True)
-    modules = ['service.mjs', 'outlook.mjs', 'graph.mjs']
+    modules = ['service.mjs', 'experiments.mjs', 'outlook.mjs', 'graph.mjs']
     url_check = read(PUBLIC / 'homepage-url.js')
     service = '\n'.join(read(SRC / name) for name in modules) + '\n' + url_check
     icon = base64.b64encode((PUBLIC / 'icon.svg').read_bytes()).decode('ascii')
@@ -43,11 +43,14 @@ def build(dest):
     editor = read(PUBLIC / 'blog.js').replace('export function ', 'function ')
     homepage = read(PUBLIC / 'homepage.js').replace("import { validHomepageUrl } from './homepage-url.js';", url_check)
     web = read(SRC / 'workspace.js')
+    experiments = read(PUBLIC / 'experiments.js').replace('export function ', 'function ')
+    assert web.count('/* EXPERIMENTS */') == 1
+    web = web.replace('/* EXPERIMENTS */', experiments)
     assert web.count('/* HOMEPAGE */') == 1
     web = web.replace('/* HOMEPAGE */', homepage.replace('export function ', 'function '))
     assert web.count('/* BLOG_EDITOR */') == 1
     (dest / 'omni.js').write_text(web.replace('/* BLOG_EDITOR */', editor), encoding='utf-8')
-    (dest / 'omni.css').write_text(read(PUBLIC / 'blog.css')+'\n'+read(SRC / 'workspace.css')+'\n'+read(PUBLIC / 'research/research.css'), encoding='utf-8')
+    (dest / 'omni.css').write_text(read(PUBLIC / 'blog.css')+'\n'+read(SRC / 'workspace.css')+'\n'+read(PUBLIC / 'experiments.css')+'\n'+read(PUBLIC / 'research/research.css'), encoding='utf-8')
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)

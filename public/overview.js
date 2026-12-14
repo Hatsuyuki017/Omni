@@ -1,3 +1,4 @@
+import { experiments } from './experiment-page.js';
 import { $, h, t, heading, local, dayKey, clock, duration, saved } from './shared.js';
 import { allRecords, recordList } from './records.js';
 
@@ -171,6 +172,7 @@ export function overview(keep = false) {
   view.innerHTML = `<div class="pad stack">
     ${schedule(now)}
     ${mailPanel()}
+    <div id="experiment-summary"></div>
     <section class="panel" id="learning">
       <div class="panel__head"><h3 class="panel__title">${t('学习记录与反思','Learning & reflections')}</h3>
         <div class="record-links"><a class="linkbtn" href="#/learning/blog">Blog →</a>
@@ -193,4 +195,5 @@ export function overview(keep = false) {
       <div class="courses">${courses.map(courseCard).join('')}</div>
     </section>
     </div>`;
+  experiments($('experiment-summary'));
 }

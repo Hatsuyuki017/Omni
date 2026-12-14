@@ -6,6 +6,7 @@ import { account, login, readMail } from './account.js';
 import { user, api, openSession, saveAppearance, watchSession, warning } from './session.js';
 import { createHomepage } from './homepage.js';
 import { listPosts } from './blog.js';
+import { experiments, closeExperiments } from './experiment-page.js';
 
 const tabs = [
   ['overview', '总览','Overview'],
@@ -18,7 +19,7 @@ const tabs = [
 ];
 const customPages = [['palette','配色','Palettes'],['fonts','字体','Typography']];
 const profile = ['profile','个人主页','Homepage'];
-const pages = [...tabs, ...customPages, profile];
+const pages = [...tabs, ...customPages, profile, ['experiments','实验监控','Experiments']];
 const roman = ['i','ii','iii','iv','v','vi','vii'];
 const frames = new Map();
 let active, routeVersion = 0, lastQuiz = '#home', category;
@@ -160,7 +161,9 @@ async function route() {
   const tab = pages.find(row => row[0] === page) || tabs[0];
   active = tab[0] === 'practice' ? 'quiz' : tab[0];
   const custom = customPages.some(row => row[0] === active);
-  const section = custom ? 'customize' : active === 'profile' ? 'account' : tab[0];
+  closeExperiments();
+  const section = custom ? 'customize' : active === 'profile' ? 'account' :
+    active === 'experiments' ? 'research' : tab[0];
   $('customize-nav').hidden = !custom;
   for (const link of $('customize-nav').children) {
     if (link.dataset.tab === active) link.setAttribute('aria-current','page');
@@ -194,9 +197,19 @@ async function route() {
   if (active === 'calendar') return openCalendar(parts);
   if (active === 'quiz' || active === 'palette') return openQuiz(parts);
   if (active === 'fonts') return fonts();
+  if (active === 'experiments') return experiments(null, parts[1]);
   if (active === 'research') {
     researchModule = await import('./research/index.js');
-    if (routeVersion === version) researchModule.research(parts);
+    if (routeVersion !== version) return;
+    await researchModule.research(parts);
+    if (routeVersion !== version || !user) return;
+    const ref = parts[1] === 'library' && parts[2] === 'project' ? parts[3] :
+      ['paper','doc','note','notebook','ink'].includes(parts[1]) ? parts[2] : '';
+    const anchor = document.createElement('a');
+    anchor.href = '#/experiments' + (ref && ref !== 'new' ? '/' + encodeURIComponent(ref) : '');
+    anchor.dataset.tab = 'experiments';
+    anchor.textContent = ref && ref !== 'new' ? t('关联实验','Linked runs') : t('实验监控','Experiments');
+    $('view').querySelector('.rs-subnav .spacer')?.before(anchor);
     return;
   }
   if (active === 'learning') {

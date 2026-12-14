@@ -3,6 +3,8 @@ import { $, saved, t, h, heading } from './shared.js';
 // Only the shell owns these choices. In particular a calendar reload must not
 // replace them with the theme saved inside an imported Study Ledger file.
 const paletteById = new Map(QL.PALETTES.map(p => [p.id, p]));
+// Read the same initial choice as the hosted shell, before preferences repaint it.
+const defaultPalette = document.documentElement.dataset.palette;
 const frames = new Map();
 const documents = new WeakMap();
 let prefs, changed, palette, font;
@@ -10,7 +12,7 @@ const script = () => t('zh-Hans', 'en');
 
 function normalize(value) {
   return {
-    palette: paletteById.has(value?.palette) ? value.palette : 'warm',
+    palette: paletteById.has(value?.palette) ? value.palette : defaultPalette,
     fonts: {
       'zh-Hans': Fonts.plan('zh-Hans', value?.fonts?.['zh-Hans']).id,
       en: Fonts.plan('en', value?.fonts?.en).id
@@ -75,7 +77,7 @@ function paint(doc, name) {
   if (name === 'quiz' || name === 'calendar') win.omniLang = prefs.lang;
   if (name === 'quiz') {
     const quiz = win.QL;
-    const different = quiz.store.pref('palette', 'warm') !== prefs.palette;
+    const different = quiz.store.pref('palette') !== prefs.palette;
     if (different) quiz.store.setPref('palette', prefs.palette);
     quiz.app.applyPalette(prefs.palette);
     quiz.app.setLanguage(prefs.lang);

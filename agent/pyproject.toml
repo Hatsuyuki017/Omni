@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "omni-agent"
+version = "0.1.0"
+description = "Omni experiment agent and Python progress SDK for macOS and Linux"
+requires-python = ">=3.9"
+
+[project.scripts]
+omni = "omni.cli:main"
+
+[tool.setuptools]
+packages = ["omni"]

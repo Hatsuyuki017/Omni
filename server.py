@@ -21,6 +21,7 @@ from omni_db import Database, Problem, SESSION_TTL, appearance
 from omni_mail import MailService, MailError
 from omni_research import Research, ITEM_ID, MAX_FILE
 import omni_metadata
+from omni_experiments import Experiments
 
 ROOT = Path(__file__).resolve().parent
 LEDGER = Path.home() / "Library/Application Support/Study Ledger/ledger.json"
@@ -96,6 +97,7 @@ class OmniServer(ThreadingHTTPServer):
         self.db = Database(data)
         self.mail = MailService(data)
         self.research = Research(self.db)
+        self.experiments = Experiments(self.db, lambda body: write_ledger(ledger.with_name("omni-experiments.json"), body))
         self.appearance_file = ledger.with_name("omni-appearance.json")
         self.appearance_lock = threading.Lock()
         self.ledger = ledger
@@ -103,6 +105,13 @@ class OmniServer(ThreadingHTTPServer):
         self.public = public
         self.notes = notes
         super().__init__(("127.0.0.1", port), Handler)
+        with self.db.connect() as conn:
+            if conn.execute("SELECT 1 FROM experiment_mirrors LIMIT 1").fetchone():
+                self.experiments.start()
+
+    def server_close(self):
+        self.experiments.stop.set()
+        super().server_close()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -221,6 +230,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def api(self, path, query):
         db, mail = self.server.db, self.server.mail
+        if path == "/api/omni/agent" and self.command == "POST":
+            return self.reply(self.server.experiments.report(
+                self.headers.get("Authorization", ""), json.loads(self.read_body(128 * 1024))))
         user = self.identity()
         method = "GET" if self.command == "HEAD" else self.command
         action = (method, path)
@@ -244,6 +256,14 @@ class Handler(BaseHTTPRequestHandler):
             uid = user["id"]
             if path.startswith("/api/mail") and not user["protected"]:
                 raise Problem("password_required", 403)
+            if path == "/api/omni/experiments":
+                if self.headers.get("X-Omni-User") != uid:
+                    raise Problem("signed_out", 401)
+                if method == "GET":
+                    return self.reply(self.server.experiments.snapshot(uid))
+                if method == "POST":
+                    return self.reply(self.server.experiments.handle(uid, json.loads(self.read_body(8192))))
+                raise Problem("method", 405)
             if path == "/api/ledger":
                 ledger = self.server.ledger if user["owner"] else db.root / uid / "ledger.json"
                 if method == "GET":
