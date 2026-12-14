@@ -1,0 +1,12 @@
+{
+  "access": "public",
+  "volume": "existing-production",
+  "secretScope": "existing-production",
+  "mail": "preserve",
+  "outlook": "preserve",
+  "env": {
+    "APP_ORIGIN": "https://account.hatsuyuki.app",
+    "PUBLIC_API_ORIGIN": "https://api.hatsuyuki.app",
+    "DATA_DIR": "/data"
+  }
+}
