@@ -74,7 +74,23 @@ try {
   assert.equal((await sandbox(runtime+'profile.json')).status,404);
   assert.equal((await sandbox('/research/index.js')).status,403);
   assert.equal((await sandbox('/api/research/items')).status,401);
-  assert.match(await (await request('/omni/omni.js')).text(),/'research','home','search'.*'rankings'/);
+  const QL = {views:{}, langs:{zh:{dict:{}},en:{dict:{}}}};
+  const noop=()=>{};
+  new Script(await (await request('/omni/omni.js')).text()).runInNewContext(
+    {window:{QL}, document:{addEventListener:noop}, addEventListener:noop});
+  const menu = Array.from(QL.omni.navigation);
+  assert.deepEqual(menu,['overview','calendar','learning','research','practice','customize','account']);
+  assert.deepEqual(menu.map(key=>QL.langs.zh.dict['nav.'+key]),
+    ['总览','日历','学习记录','科研','练习','自定义','我的账户']);
+  for (const [parent,children] of Object.entries({
+    practice:['home','search','quiz','wrong','stats','history','rankings','contribute'],
+    customize:['palette','fonts'],account:['account','profile','activate']
+  })) {
+    assert.equal(QL.omni.route(parent),children[0]);
+    for (const child of children) assert.equal(QL.omni.parentPage(child),parent,child);
+  }
+  assert.equal(QL.omni.route('/quiz'),'home');
+  assert.equal(QL.omni.route('/research/library'),'research');
   assert.equal((await (await request('/omni/templates/all-types.zh.json')).json()).questions.length,11);
   const password = 'A7' + randomBytes(8).toString('hex');
   const registration = await request('/api/register', {

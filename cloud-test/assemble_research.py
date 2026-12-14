@@ -42,5 +42,4 @@ def assemble(dest, runtime):
         stream.write('\n' + (source / 'research/research.css').read_text(encoding='utf-8'))
     replace(server / 'http.mjs', "if (req.method === 'POST') Object.assign",
             "if (['POST','PUT'].includes(req.method)) Object.assign")
-    replace(dest / 'js/app.js', "'xii', 'xiii']", "'xii', 'xiii', 'xiv', 'xv', 'xvi']")
     copyfile(source / 'apps/quiz/js/palettes.js', dest / 'js/palettes.js')
