@@ -241,14 +241,27 @@ export class InkLayer {
     const c = this.canvas;
     let penDown = false, penSeen = 0;
     let drawing = null, lasso = null, moving = null, erasing = false;
+    // The pointer that started the current stroke (or lasso, move, erase). Every other pointer's
+    // moves, lifts and cancels are ignored, so a palm or second finger cannot add points to the
+    // pencil's stroke or end it. `owner` is { id, type }.
+    let owner = null;
+    const mine = event => owner && event.pointerId === owner.id;
     c.addEventListener('pointerdown', event => {
       if (tools.tool === 'none') return;
       if (event.pointerType === 'pen') penSeen = Date.now();
       if (tools.penOnly && event.pointerType === 'touch') return; // palm rejection: fingers scroll
       // A palm resting while the pencil writes (or just lifted) never draws, even without "pencil only".
       if (event.pointerType === 'touch' && (penDown || Date.now() - penSeen < 600)) return;
-      if (event.pointerType === 'pen') penDown = true;
       if (event.button > 0) return;
+      if (owner) {
+        // The pencil lands while a touch is drawing: that touch was the palm. Drop what it drew
+        // (nothing of it was saved) and let the pencil draw. Any other second pointer is ignored.
+        if (!(event.pointerType === 'pen' && owner.type === 'touch' && drawing)) return;
+        drawing = null;
+        this.render();
+      }
+      if (event.pointerType === 'pen') penDown = true;
+      owner = { id: event.pointerId, type: event.pointerType };
       event.preventDefault();
       try { c.setPointerCapture(event.pointerId); } catch { /* pointer already gone */ }
       const p = this.point(event);
@@ -272,7 +285,10 @@ export class InkLayer {
     });
     c.addEventListener('pointermove', event => {
       if (!drawing && !lasso && !moving && !erasing) return;
-      const events = event.getCoalescedEvents?.() || [event];
+      if (!mine(event)) return;
+      // Some browsers return an empty list instead of the event itself.
+      const coalesced = event.getCoalescedEvents?.();
+      const events = coalesced?.length ? coalesced : [event];
       for (const e of events) {
         const p = this.point(e);
         if (drawing) {
@@ -301,7 +317,9 @@ export class InkLayer {
       });
     });
     const finish = event => {
-      if (event?.pointerType === 'pen') { penDown = false; penSeen = Date.now(); }
+      if (event?.pointerType === 'pen' && (!owner || mine(event))) { penDown = false; penSeen = Date.now(); }
+      if (!mine(event)) return;
+      owner = null;
       if (drawing) {
         this.snapshot();
         this.strokes.push(drawing);
@@ -328,6 +346,9 @@ export class InkLayer {
     };
     c.addEventListener('pointerup', finish);
     c.addEventListener('pointercancel', finish);
+    // Capture taken away (the system claimed the touch, the canvas was redrawn): end the stroke
+    // with the points it has; that pointer's later moves are ignored.
+    c.addEventListener('lostpointercapture', finish);
   }
 
   // Whole-stroke eraser, or a partial eraser that cuts strokes where it passes and keeps
@@ -551,10 +572,13 @@ export async function annotatedPdf(bytes, { ink = {}, marks = [], colors = {} } 
     for (const number of pages) {
       if (!(number >= 1 && number <= doc.numPages)) continue;
       const page = await doc.getPage(number);
-      const [vx0, , , vy1] = page.view;
-      const X = x => +(vx0 + x).toFixed(2), Y = y => +(vy1 - y).toFixed(2);
+      // Marks and ink are stored as drawn on the page as shown at scale 1: rotated by /Rotate,
+      // measured from the top-left of the visible (crop) box, in /UserUnit units. The same
+      // viewport maps them back to PDF user space, so every rotation and box comes out in place.
+      const viewport = page.getViewport({ scale: 1 });
+      const P = (x, y) => viewport.convertToPdfPoint(x, y).map(v => +v.toFixed(2));
       const inkLine = (points, color, thickness, opacity) => {
-        const flat = points.flatMap(([x, y]) => [X(x), Y(y)]);
+        const flat = points.flatMap(([x, y]) => P(x, y));
         if (flat.length === 2) flat.push(flat[0] + 0.01, flat[1]);
         const line = [NaN, NaN, NaN, NaN, flat[0], flat[1]];
         for (let i = 2; i < flat.length; i += 2) line.push(NaN, NaN, NaN, NaN, flat[i], flat[i + 1]);
@@ -577,9 +601,11 @@ export async function annotatedPdf(bytes, { ink = {}, marks = [], colors = {} } 
         }
         const quads = [], outlines = [], xs = [], ys = [];
         for (const [x, y, w, h] of mark.rects || []) {
-          quads.push(X(x), Y(y), X(x + w), Y(y), X(x), Y(y + h), X(x + w), Y(y + h));
-          outlines.push([X(x), Y(y), X(x + w), Y(y), X(x + w), Y(y + h), X(x), Y(y + h)]);
-          xs.push(X(x), X(x + w)); ys.push(Y(y), Y(y + h));
+          // Corners as drawn (top-left, top-right, bottom-left, bottom-right), each mapped.
+          const [tl, tr, bl, br] = [P(x, y), P(x + w, y), P(x, y + h), P(x + w, y + h)];
+          quads.push(...tl, ...tr, ...bl, ...br);
+          outlines.push([...tl, ...tr, ...br, ...bl]);
+          for (const [px, py] of [tl, tr, bl, br]) { xs.push(px); ys.push(py); }
         }
         if (!quads.length) continue;
         put({ annotationType: 9, pageIndex: number - 1, rotation: 0, color, opacity: 0.4, quadPoints: quads, outlines,
