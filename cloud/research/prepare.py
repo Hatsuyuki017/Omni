@@ -29,7 +29,7 @@ def build(target):
     kernel.mkdir(exist_ok=True)
     for name in ['omni_metadata.py','omni_db.py','omni_research.py']:
         shutil.copyfile(ROOT / name, target / name)
-    for name in ['service.mjs','research_backend.py','runtime.py','runtime.json']:
+    for name in ['service.mjs','research_backend.py','research_limits.py','runtime.py','runtime.json']:
         shutil.copyfile(HERE / name, target / name)
     for name in MODULES:
         shutil.copyfile(UI / (name+'.js'), files / (name+'.js'))

@@ -536,7 +536,9 @@ class LargeLibraryBackupTests(unittest.TestCase):
 
     def limits(self, **env):
         clean = {k: v for k, v in os.environ.items() if not k.startswith('OMNI_RESEARCH_')}
-        return subprocess.run([sys.executable, '-B', backend.__file__, '--limits'], env={**clean, **env},
+        # The host's start-up check; it needs neither the storage code nor its dependencies.
+        script = Path(backend.__file__).with_name('research_limits.py')
+        return subprocess.run([sys.executable, '-B', str(script), '--limits'], env={**clean, **env},
                               capture_output=True, text=True, timeout=10)
 
     def test_configuration_is_checked_before_start(self):

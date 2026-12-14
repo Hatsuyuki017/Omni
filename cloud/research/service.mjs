@@ -59,7 +59,7 @@ function assets(origin) {
 // configuration; the host asks it once at start and refuses to start with invalid settings,
 // so the two sides can never disagree about how large a backup may be.
 export function researchLimits(env=process.env) {
-  const result = spawnSync('python3', ['-B', join(server,'research_backend.py'), '--limits'], {
+  const result = spawnSync('python3', ['-B', join(server,'research_limits.py'), '--limits'], {
     env:{PATH:env.PATH, LANG:'C.UTF-8', PYTHONUTF8:'1', ...limitEnv(env)}, encoding:'utf8', timeout:15000
   });
   if (result.status !== 0) throw new Error((result.stderr || 'research worker unavailable').trim());
