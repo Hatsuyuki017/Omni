@@ -4,7 +4,7 @@
 .view.rs-view { display: flex; flex-direction: column; overflow: hidden; }
 .view.rs-view > * { animation: none; }
 .rs-root { display: flex; flex-direction: column; flex: 1; min-height: 0; }
-.rs-subnav { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; padding: 8px 18px; border-bottom: 1px solid var(--rule-firm); background: var(--surface-2); }
+.rs-subnav { flex: none; min-width: 0; display: flex; align-items: center; gap: 2px; flex-wrap: wrap; padding: 8px 18px; border-bottom: 1px solid var(--rule-firm); background: var(--surface-2); }
 .rs-subnav__title { font: 600 1.05rem var(--display); margin-right: 14px; }
 .rs-subnav a { font: .72rem var(--mono); letter-spacing: .04em; color: var(--ink-70); padding: 6px 10px; border-radius: var(--radius); white-space: nowrap; }
 .rs-subnav a:hover { background: var(--surface); color: var(--ink); }

@@ -43,6 +43,8 @@ def build(dest):
     editor = read(PUBLIC / 'blog.js').replace('export function ', 'function ')
     homepage = read(PUBLIC / 'homepage.js').replace("import { validHomepageUrl } from './homepage-url.js';", url_check)
     web = read(SRC / 'workspace.js')
+    navigation = read(PUBLIC / 'research/navigation.js').replace('export function ', 'function ')
+    web = web.replace('/* RESEARCH_NAVIGATION */', navigation)
     experiments = read(PUBLIC / 'experiments.js').replace('export function ', 'function ')
     assert web.count('/* EXPERIMENTS */') == 1
     web = web.replace('/* EXPERIMENTS */', experiments)
