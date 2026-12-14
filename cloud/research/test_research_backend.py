@@ -373,7 +373,8 @@ class ResearchSearchAndUpgradeTests(unittest.TestCase):
     def test_usage_and_backups_from_schema_1(self):
         self.assertEqual(self.call('usage'), {'file_limit': backend.BODY_LIMIT, 'files_used': 0,
                                               'files_limit': backend.FILES_LIMIT, 'files': 0,
-                                              'files_count_limit': backend.MAX_FILES})
+                                              'files_count_limit': backend.MAX_FILES, 'uploads_pending': 0,
+                                              'chunk': backend.CHUNK_LIMIT})
         self.upload()
         self.assertEqual((self.call('usage')['files_used'], self.call('usage')['files']), (4096, 1))
         self.assertEqual(self.call('usage', user=B)['files'], 0)
@@ -389,3 +390,165 @@ class ResearchSearchAndUpgradeTests(unittest.TestCase):
                         data = json.dumps(dict(json.loads(data), schema=schema)).encode()
                     output.writestr(name, data)
             self.call('import', 'POST', changed.getvalue(), user=B, headers=ctype, status=status)
+
+
+class ResearchUploadTests(unittest.TestCase):
+    setUp, call, upload = ResearchBackendTests.setUp, ResearchBackendTests.call, ResearchBackendTests.upload
+    account_index = ResearchSearchAndUpgradeTests.account_index
+    edit_index = ResearchSearchAndUpgradeTests.edit_index
+
+    def chunk(self, upload_id, offset, data, status=200, user=A):
+        return self.call(f'uploads/{upload_id}?offset={offset}', 'PUT', data, user=user, status=status,
+                         headers={'content-type': 'application/octet-stream'})
+
+    def begin(self, data, user=A, status=200, sha=None, mime='application/pdf'):
+        from hashlib import sha256
+        return self.call('uploads', 'POST', {'sha256': sha or sha256(data).hexdigest(), 'size': len(data), 'mime': mime},
+                         user=user, status=status)
+
+    def send(self, session, data, user=A):
+        offset = session['offset']
+        while offset < len(data):
+            offset = self.chunk(session['id'], offset, data[offset:offset + 1024], user=user)['offset']
+
+    def small_chunks(self):
+        import omni_research
+        for target in (omni_research, backend):
+            patcher = patch.object(target, 'CHUNK_LIMIT', 1024)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_configured_limits_default_to_production_values(self):
+        mib = backend.MIB
+        defaults = {'file': 16 * mib, 'account': 32 * mib, 'files': 512, 'site': 256 * mib, 'reserve': 128 * mib}
+        self.assertEqual(backend.configured({}), defaults)
+        self.assertEqual(backend.LIMITS, defaults)  # this test process sets none of the variables
+        self.assertEqual(backend.configured({k: v for k, v in zip(
+            ['OMNI_RESEARCH_FILE_MIB', 'OMNI_RESEARCH_ACCOUNT_MIB', 'OMNI_RESEARCH_ACCOUNT_FILES',
+             'OMNI_RESEARCH_SITE_MIB', 'OMNI_RESEARCH_RESERVE_MIB'], ['', 'abc', '-1', '0', ' '])}), defaults)
+        tuned = backend.configured({'OMNI_RESEARCH_FILE_MIB': '200', 'OMNI_RESEARCH_ACCOUNT_MIB': '1024',
+                                    'OMNI_RESEARCH_ACCOUNT_FILES': '2000', 'OMNI_RESEARCH_SITE_MIB': '4096',
+                                    'OMNI_RESEARCH_RESERVE_MIB': '1'})
+        self.assertEqual(tuned, {'file': 48 * mib, 'account': 1024 * mib, 'files': 2000, 'site': 4096 * mib,
+                                 'reserve': 16 * mib})
+        # The worker process reads them from its environment and reports what is in effect.
+        packet = json.dumps({'path': backend.PREFIX + 'usage', 'method': 'GET', 'uid': A, 'headers': {},
+                             'key': self.keys[A]}).encode() + b'\n'
+        env = {**os.environ, 'OMNI_RESEARCH_FILE_MIB': '2', 'OMNI_RESEARCH_ACCOUNT_MIB': '5',
+               'OMNI_RESEARCH_ACCOUNT_FILES': '3'}
+        result = subprocess.run([sys.executable, '-B', backend.__file__, str(self.root)], input=packet, env=env,
+                                capture_output=True, check=True, timeout=8)
+        usage = json.loads(result.stdout.partition(b'\n')[2])
+        self.assertEqual((usage['file_limit'], usage['files_limit'], usage['files_count_limit']), (2 * mib, 5 * mib, 3))
+
+    def test_resumable_upload_is_encrypted_isolated_and_deduplicated(self):
+        self.small_chunks()
+        marker = b'plaintext-marker-' + secrets.token_hex(8).encode()
+        data = PDF + marker * 100
+        session = self.begin(data)
+        self.assertEqual((session['offset'], session['chunk'], session['complete']), (0, 1024, False))
+        upload_id = session['id']
+        self.assertEqual(self.chunk(upload_id, 0, data[:1024])['offset'], 1024)
+        self.assertEqual(self.chunk(upload_id, 0, data[:1024], status=409), {'error': 'offset_mismatch', 'offset': 1024})
+        self.assertEqual(self.chunk(upload_id, 2048, data[2048:3072], status=409)['offset'], 1024)
+        self.chunk(upload_id, 1024, data[1024:2049], status=413)
+        self.assertEqual(self.call('uploads/' + upload_id)['offset'], 1024)
+        self.call('uploads/' + upload_id, user=B, status=404)
+        self.chunk(upload_id, 1024, data[1024:2048], user=B, status=404)
+        self.call(f'uploads/{upload_id}/complete', 'POST', {}, user=B, status=404)
+        # Chunks are on disk only as ciphertext.
+        parts = list(self.root.rglob('uploads/*.enc'))
+        self.assertEqual(len(parts), 1)
+        for file in self.root.rglob('*'):
+            if file.is_file():
+                self.assertNotIn(marker, file.read_bytes())
+        self.assertEqual(self.call('usage')['uploads_pending'], len(data))
+        again = self.begin(data)
+        self.assertEqual((again['id'], again['offset']), (upload_id, 1024))
+        self.call(f'uploads/{upload_id}/complete', 'POST', {}, status=409)
+        self.send(again, data)
+        stored = self.call(f'uploads/{upload_id}/complete', 'POST', {})
+        self.assertEqual(self.call('files/' + stored['sha256']), data)
+        self.assertEqual(list(self.root.rglob('uploads/*.enc')), [])
+        self.call('uploads/' + upload_id, status=404)
+        self.assertTrue(self.begin(data)['complete'])
+        self.assertFalse(self.begin(data, user=B)['complete'])
+        for file in self.root.rglob('*'):
+            if file.is_file():
+                self.assertNotIn(marker, file.read_bytes())
+        # The old single-request upload is unchanged.
+        self.assertEqual(self.upload()['size'], len(PDF))
+
+    def test_tampered_or_fake_pdf_uploads_are_discarded(self):
+        self.small_chunks()
+        data = PDF + b'payload' * 300
+        session = self.begin(data, sha='0' * 64)
+        self.send(session, data)
+        self.assertEqual(self.call(f"uploads/{session['id']}/complete", 'POST', {}, status=422),
+                         {'error': 'checksum_mismatch'})
+        self.call('uploads/' + session['id'], status=404)
+        self.assertEqual(list(self.root.rglob('uploads/*.enc')), [])
+        text = b'not a pdf at all ' * 100
+        session = self.begin(text)
+        self.send(session, text)
+        self.call(f"uploads/{session['id']}/complete", 'POST', {}, status=422)
+        self.call('uploads/' + session['id'], status=404)
+        self.assertEqual(list(self.root.rglob('uploads/*.enc')), [])
+        self.assertEqual(self.call('files'), [])
+
+    def test_upload_quota_counts_unfinished_uploads_and_expiry_frees_them(self):
+        self.small_chunks()
+        first, second = PDF + b'a' * 5000, PDF + b'b' * 5000
+        with patch.object(backend, 'FILE_LIMIT', 4000):
+            self.begin(first, status=413)
+        with patch.object(backend, 'FILES_LIMIT', 9000):
+            session = self.begin(first)
+            self.chunk(session['id'], 0, first[:1024])
+            self.begin(second, status=507)  # the unfinished first upload is reserved
+            with patch.object(backend, 'MAX_FILES', 1):
+                self.begin(second, status=507)
+            self.call('uploads/' + session['id'], 'DELETE')
+            later = self.begin(second)
+            self.chunk(later['id'], 0, second[:1024])
+        # An upload left for more than a day disappears, chunks included, on the next write.
+        self.assertEqual(len(list(self.root.rglob('uploads/*.enc'))), 1)
+        self.edit_index(A, lambda conn: conn.execute('UPDATE research_uploads SET updated_at=updated_at-90000'))
+        self.call(ITEM, 'PUT', NOTE)
+        self.assertEqual(list(self.root.rglob('uploads/*.enc')), [])
+        self.assertEqual(self.call('usage')['uploads_pending'], 0)
+        self.assertEqual(self.edit_index(A, lambda conn: conn.execute(
+            'SELECT count(*) FROM research_upload_parts').fetchone()[0]), 0)
+
+    def test_file_list_shows_references_per_account(self):
+        sha = self.upload()['sha256']
+        self.call('items/att-00001', 'PUT', {'kind': 'attachment', 'version': 0, 'title': 'a.pdf', 'body': {'sha256': sha}})
+        listing = self.call('files')
+        self.assertEqual([(f['sha256'], [r['id'] for r in f['refs']]) for f in listing], [(sha, ['att-00001'])])
+        self.assertEqual(self.call('files', user=B), [])
+
+
+class ObjectStoreInterfaceTests(unittest.TestCase):
+    def test_local_and_encrypted_stores_share_one_interface(self):
+        from hashlib import sha256
+        from omni_research import LocalObjects
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'acct/research').mkdir(parents=True)
+            vault = backend.Vault(root / 'acct', A, secrets.token_bytes(32))
+            data = PDF + b'object body'
+            key = sha256(data).hexdigest()
+            for store in (LocalObjects(root / 'local'), backend.VaultObjects(vault)):
+                self.assertFalse(store.exists(A, key))
+                store.put(A, key, data)
+                store.put(A, key, data)  # idempotent
+                self.assertTrue(store.exists(A, key))
+                self.assertEqual(store.size(A, key), len(data))
+                with store.get(A, key) as stream:
+                    self.assertEqual(stream.read(), data)
+                store.delete(A, key)
+            self.assertFalse(LocalObjects(root / 'local').exists(A, key))
+            self.assertNotIn(data, (vault.blob(key)).read_bytes())
+            # Encrypted objects are removed only by prune, after a committed index no longer names them.
+            self.assertTrue(backend.VaultObjects(vault).exists(A, key))
+            vault.prune([])
+            self.assertFalse(backend.VaultObjects(vault).exists(A, key))

@@ -86,10 +86,7 @@ class ImportError extends Error {
   constructor(code, detail = '') { super(code); this.code = code; this.detail = detail; }
 }
 
-async function sha256Hex(buffer) {
-  const digest = await crypto.subtle.digest('SHA-256', buffer);
-  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
-}
+const sha256Hex = buffer => R.sha256Hex(buffer);
 
 function checkLimits(file, usage) {
   if (!file.size) throw new ImportError('empty_file');
@@ -122,7 +119,7 @@ const importErrorText = error => ({
 // Import one PDF. Nothing is created until the upload succeeded; if creating the paper or its
 // attachment fails afterwards, the paper made here is removed again. Existing papers are never touched
 // except to gain the new attachment.
-async function importOnePdf(file, { project, usage, inspect }) {
+async function importOnePdf(file, { project, usage, inspect, onProgress, signal }) {
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new ImportError('not_pdf_name');
   checkLimits(file, usage);
   const buffer = await file.arrayBuffer();
@@ -140,7 +137,7 @@ async function importOnePdf(file, { project, usage, inspect }) {
     if (choice !== '__new') paper = R.item(choice);
   }
   const blob = new File([buffer], file.name, { type: 'application/pdf' });
-  const stored = await R.upload(blob, 'application/pdf');
+  const stored = await R.upload(blob, 'application/pdf', { onProgress, signal });
   if (usage && !R.items('attachment').some(a => a.body?.sha256 === stored.sha256)) {
     usage.files_used += Math.max(4096, stored.size);
     usage.files += 1;
@@ -166,45 +163,62 @@ async function importOnePdf(file, { project, usage, inspect }) {
   return { status: 'ok', paper: created };
 }
 
-function importProgress(total) {
-  if (total < 2) return { set() {}, done() {}, cancelled: false };
+// A progress line with the current file's percentage and a Stop button. Stopping aborts the
+// upload in flight (nothing is created for it) and skips the remaining files.
+function importProgress(files) {
+  const total = files.length;
+  const controller = new AbortController();
+  if (total < 2 && !files.some(f => f.size > R.CHUNK)) return { set() {}, percent() {}, done() {}, signal: controller.signal, cancelled: false };
   const node = el(`<div class="rs-import-progress" role="status" aria-live="polite"><span></span>
+    <progress max="100" value="0"></progress><b>0%</b>
     <button class="btn btn--sm btn--ghost" type="button">${t('停止导入', 'Stop')}</button></div>`);
-  const state = { cancelled: false,
-    set(n, name) { node.querySelector('span').textContent = t(`正在导入 ${n}/${total}：`, `Importing ${n}/${total}: `) + name; },
+  let current = '';
+  const state = { cancelled: false, signal: controller.signal,
+    set(n, name) { current = name; node.querySelector('span').textContent = (total > 1 ? t(`正在导入 ${n}/${total}：`, `Importing ${n}/${total}: `) : t('正在导入：', 'Importing: ')) + name; this.percent(0, 1); },
+    percent(done, all) {
+      const pct = all ? Math.floor((done / all) * 100) : 0;
+      node.querySelector('progress').value = pct;
+      node.querySelector('b').textContent = pct + '%';
+    },
     done() { node.remove(); } };
   node.querySelector('button').addEventListener('click', () => {
     state.cancelled = true;
-    node.querySelector('span').textContent = t('当前文件完成后停止…', 'Stopping after the current file…');
+    controller.abort();
+    node.querySelector('span').textContent = t('正在停止…', 'Stopping…') + ' ' + current;
   });
   document.body.append(node);
   return state;
 }
 
-// Import PDFs one by one and report every file. Failed files can be retried from the report.
+// Import PDFs one by one and report every file. Failed files can be retried from the report;
+// an interrupted large upload continues from what the server already has.
 export async function importPdfs(files, { project } = {}) {
   if (!files.length) return [];
   const { inspect } = await import('./pdf.js');
   const usage = await storageUsage();
   const created = [], results = [];
-  const progress = importProgress(files.length);
+  const progress = importProgress(files);
   try {
     for (const [i, file] of files.entries()) {
       if (progress.cancelled) { results.push({ file, status: 'cancelled' }); continue; }
       progress.set(i + 1, file.name);
       try {
-        const result = await importOnePdf(file, { project, usage, inspect });
+        const result = await importOnePdf(file, { project, usage, inspect, signal: progress.signal,
+          onProgress: (done, all) => progress.percent(done, all) });
         results.push({ file, ...result });
         if (result.status === 'ok') created.push(result.paper);
       } catch (error) {
-        results.push({ file, status: error.code === 'not_pdf_name' ? 'skipped' : 'failed', error });
+        const status = error.name === 'AbortError' || progress.cancelled ? 'cancelled' : error.code === 'not_pdf_name' ? 'skipped' : 'failed';
+        results.push({ file, status, error: status === 'cancelled' ? undefined : error });
       }
     }
   } finally { progress.done(); }
-  const failed = results.filter(r => r.status === 'failed' || r.status === 'cancelled');
+  const failed = results.filter(r => r.status === 'failed' || (r.status === 'cancelled' && !progress.cancelled));
   if (!failed.length) {
     for (const r of results.filter(r => r.error)) toast(r.file.name + ': ' + importErrorText(r.error), true);
-    if (created.length) toast(t(`已导入 ${created.length} 个 PDF`, `Imported ${created.length} PDF(s)`));
+    if (progress.cancelled) toast(t(`已停止导入，${created.length} 个 PDF 已导入；未完成的文件没有留下条目。`,
+      `Import stopped. ${created.length} PDF(s) imported; unfinished files left no entries.`));
+    else if (created.length) toast(t(`已导入 ${created.length} 个 PDF`, `Imported ${created.length} PDF(s)`));
     else if (results.some(r => r.status === 'exists')) toast(t('该 PDF 已在此文献中，未重复添加。', 'This PDF is already attached; nothing was added.'));
     return created;
   }
@@ -215,7 +229,7 @@ export async function importPdfs(files, { project } = {}) {
     title: t('部分 PDF 未能导入', 'Some PDFs were not imported'),
     body: `<ul class="rs-import-report">${results.map(r => `<li data-status="${r.status}"><b>${esc(r.file.name)}</b>
       <span class="tag">${label(r)}</span>${r.error && r.status !== 'skipped' ? `<small>${esc(importErrorText(r.error))}</small>` : ''}</li>`).join('')}</ul>
-      <p class="panel__note">${t('失败的文件没有留下空条目，可以直接重试。', 'Failed files left no empty entries and can be retried.')}</p>`,
+      <p class="panel__note">${t('失败的文件没有留下空条目，可以直接重试；大文件会从已上传的位置继续。', 'Failed files left no empty entries and can be retried; large files continue where the upload stopped.')}</p>`,
     ok: t(`重试 ${failed.length} 个文件`, `Retry ${failed.length} file(s)`), cancel: t('关闭', 'Close')
   });
   if (retry) created.push(...await importPdfs(failed.map(r => r.file), { project }));

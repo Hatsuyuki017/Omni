@@ -125,9 +125,72 @@ export const metadata = id => call('metadata', { method: 'POST', json: { id } })
 export const fetchArxivPdf = url => call('fetch-pdf', { method: 'POST', json: { url } });
 export const fileUrl = (sha, name = '') => 'api/research/files/' + sha + (name ? '?name=' + encodeURIComponent(name) : '');
 
-export async function upload(file, type) {
+// Files up to one chunk go in a single request. Larger ones use the resumable protocol: the
+// browser hashes the file, the server answers at once if it already holds those bytes, and
+// otherwise receives 4 MiB chunks; after a lost connection or a refused offset the upload
+// continues from the offset the server reports. onProgress(sent, total); signal cancels.
+export const CHUNK = 4 * 1024 * 1024;
+
+export async function sha256Hex(blob) {
+  const digest = await crypto.subtle.digest('SHA-256', blob instanceof ArrayBuffer ? blob : await blob.arrayBuffer());
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+const pause = (ms, signal) => new Promise((resolve, reject) => {
+  const timer = setTimeout(resolve, ms);
+  signal?.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason || new DOMException('Aborted', 'AbortError')); }, { once: true });
+});
+const retryable = error => error.code === 'offline' || error.code === 'offset_mismatch' || error.status >= 500;
+
+export async function upload(file, type, { onProgress, signal } = {}) {
   const mime = type || file.type || guessType(file.name);
-  return call('files', { method: 'POST', raw: file, type: mime });
+  const total = file.size;
+  if (total <= CHUNK) {
+    onProgress?.(0, total);
+    const stored = await call('files', { method: 'POST', raw: file, type: mime, signal });
+    onProgress?.(total, total);
+    return stored;
+  }
+  const sha = await sha256Hex(file);
+  signal?.throwIfAborted();
+  let session;
+  try { session = await call('uploads', { method: 'POST', json: { sha256: sha, size: total, mime }, signal }); }
+  catch (error) {
+    // A host without the resumable routes still takes the whole file in one request.
+    if (error.status !== 404 && error.status !== 405) throw error;
+    onProgress?.(0, total);
+    const stored = await call('files', { method: 'POST', raw: file, type: mime, signal });
+    onProgress?.(total, total);
+    return stored;
+  }
+  if (session.complete) {
+    onProgress?.(total, total);
+    return { sha256: session.sha256, size: session.size, mime: session.mime };
+  }
+  const path = 'uploads/' + encodeURIComponent(session.id);
+  let offset = session.offset, failures = 0;
+  try {
+    while (offset === null || offset < total) {
+      try {
+        if (offset === null) offset = (await call(path, { signal })).offset;  // resume where the server is
+        onProgress?.(offset, total);
+        const end = Math.min(total, offset + (session.chunk || CHUNK));
+        offset = (await call(path + '?offset=' + offset, { method: 'PUT', raw: file.slice(offset, end),
+          type: 'application/octet-stream', signal })).offset;
+        failures = 0;
+      } catch (error) {
+        if (error.name === 'AbortError' || !retryable(error) || ++failures > 6) throw error;
+        if (error.code !== 'offset_mismatch') await pause(Math.min(8000, 400 * 2 ** failures), signal);
+        offset = null;
+      }
+    }
+    onProgress?.(total, total);
+    return await call(path + '/complete', { method: 'POST', json: {}, signal });
+  } catch (error) {
+    // A cancelled upload frees its reserved space; one that failed can be resumed later.
+    if (error.name === 'AbortError') call(path, { method: 'DELETE' }).catch(() => {});
+    throw error;
+  }
 }
 
 export function guessType(name = '') {

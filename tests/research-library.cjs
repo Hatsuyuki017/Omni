@@ -205,3 +205,105 @@ test('failed PDF uploads leave no empty paper; retry, size check and duplicate u
   assert.equal((await attachments()).length, 1);
   assert.deepEqual(errors, []);
 });
+
+// A valid one-page PDF padded to `mib` MiB with an unreferenced binary stream (random bytes, so
+// every call yields a different file). Title only, no DOI, so duplicates are found by title.
+function makeLargePdf(title, mib) {
+  const file = join(mkdtempSync(join(tmpdir(), 'omni-big-')), 'large.pdf');
+  execFileSync('python3', ['-c', String.raw`
+import os, sys
+out, title, mib = sys.argv[1], sys.argv[2], int(sys.argv[3])
+esc = lambda t: t.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+text = ("BT /F1 24 Tf 72 720 Td (%s) Tj ET\nBT /F1 12 Tf 72 680 Td (Padded for chunked upload tests.) Tj ET\n" % esc(title)).encode()
+pad = os.urandom(mib * 1024 * 1024)
+objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        b"<< /Length %d >>\nstream\n" % len(text) + text + b"endstream",
+        b"<< /Length %d >>\nstream\n" % len(pad) + pad + b"\nendstream",
+        ("<< /Title (%s) >>" % esc(title)).encode()]
+data, offsets = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"), []
+for i, body in enumerate(objs, 1):
+    offsets.append(len(data)); data += b"%d 0 obj\n" % i + body + b"\nendobj\n"
+xref = len(data)
+data += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+data += b"trailer\n<< /Size %d /Root 1 0 R /Info 7 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
+open(out, "wb").write(data)
+`, file, title, String(mib)]);
+  return file;
+}
+
+test('large PDFs upload in resumable chunks: progress, resume after a dropped chunk, cancel, known bytes skipped', { timeout: 180000 }, async t => {
+  const { page, errors } = await fixture(t, false);
+  await tab(page, 'research');
+  await library(page);
+  const papers = async () => (await items(page)).filter(i => i.kind === 'paper');
+  const isChunk = url => url.pathname.startsWith('/api/research/uploads/');
+  const log = [];
+  page.on('request', r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/research/uploads')) log.push(r.method() + ' ' + u.pathname + u.search); });
+
+  // 9 MiB → three 4 MiB chunks. The second chunk's connection drops once; the upload resumes.
+  const big = makeLargePdf('Large Chunked Upload Study', 9);
+  let puts = 0, dropped = false;
+  const flaky = async route => {
+    if (route.request().method() === 'PUT') {
+      puts++;
+      if (puts === 2 && !dropped) { dropped = true; return route.abort('connectionreset'); }
+      await new Promise(resolve => setTimeout(resolve, 300));
+    }
+    return route.continue();
+  };
+  await page.route(isChunk, flaky);
+  await choose(page, 'pdf', big);
+  await page.locator('.rs-import-progress').waitFor();
+  await page.waitForFunction(() => /^[1-9]\d*%$/.test(document.querySelector('.rs-import-progress b')?.textContent || ''));
+  await page.locator('.rs-row').first().waitFor({ timeout: 60000 });
+  await page.unroute(isChunk, flaky);
+  assert.ok(dropped);
+  assert.ok(log.some(l => l.startsWith('GET /api/research/uploads/')), 'asked the server for its offset: ' + log.join(', '));
+  assert.ok(puts >= 4, 'three chunks plus the retried one: ' + puts);
+  const size = require('node:fs').statSync(big).size;
+  const [attachment] = (await items(page)).filter(i => i.kind === 'attachment');
+  assert.equal(attachment.body.size, size);
+  const served = await page.evaluate(async sha => (await (await fetch('/api/research/files/' + sha)).arrayBuffer()).byteLength, attachment.body.sha256);
+  assert.equal(served, size);
+  assert.equal((await api(page, 'usage')).uploads_pending, 0);
+
+  // Stop during a slow upload: no paper, and the unfinished upload is discarded.
+  const slow = async route => {
+    if (route.request().method() === 'PUT') await new Promise(resolve => setTimeout(resolve, 1500));
+    return route.continue().catch(() => {});
+  };
+  await page.route(isChunk, slow);
+  const sending = page.waitForRequest(r => r.method() === 'PUT' && isChunk(new URL(r.url())));
+  await choose(page, 'pdf', makeLargePdf('Cancelled Upload Study', 9));
+  await sending;
+  await page.locator('.rs-import-progress button').click();
+  await page.locator('.rs-import-progress').waitFor({ state: 'detached', timeout: 10000 });
+  await page.unroute(isChunk, slow);
+  assert.equal((await papers()).length, 1);
+  await page.waitForFunction(async () => (await (await fetch('/api/research/usage')).json()).uploads_pending === 0, null, { timeout: 10000 });
+  assert.ok(log.some(l => l.startsWith('DELETE /api/research/uploads/')), log.join(', '));
+
+  // The same bytes again as a separate entry: the server already has them, so nothing is sent.
+  const before = log.filter(l => l.startsWith('PUT')).length;
+  await choose(page, 'pdf', big);
+  await page.locator('dialog.rs-sheet input[value=__new]').check();
+  await page.locator('dialog.rs-sheet button[value=ok]').click();
+  await page.locator('.rs-row').nth(1).waitFor({ timeout: 20000 });
+  assert.equal(log.filter(l => l.startsWith('PUT')).length, before);
+  const atts = (await items(page)).filter(i => i.kind === 'attachment');
+  assert.equal(atts.length, 2);
+  assert.equal(atts[0].body.sha256, atts[1].body.sha256);
+
+  // The storage panel lists the one stored file, its size and both attachments that use it.
+  await page.goto(page.url().replace(/#.*$/, '') + '#/research/manage');
+  const panel = page.locator('.rs-storage');
+  await panel.waitFor();
+  assert.equal((await panel.locator('[data-count]').innerText()).trim(), '1');
+  assert.match(await panel.innerText(), /9\.0 MB/);
+  assert.match(await panel.innerText(), /云端账号的资料单独保存/);
+  const row = panel.locator(`tr[data-sha="${atts[0].body.sha256}"]`);
+  assert.equal(await row.locator('a').count(), 2);
+  assert.deepEqual(errors, []);
+});

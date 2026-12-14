@@ -19,7 +19,7 @@ from urllib.parse import parse_qsl, quote, unquote
 
 from omni_db import Database, Problem, SESSION_TTL, appearance
 from omni_mail import MailService, MailError
-from omni_research import Research, ITEM_ID, MAX_FILE
+from omni_research import Research, ITEM_ID, MAX_FILE, CHUNK_LIMIT
 import omni_metadata
 
 ROOT = Path(__file__).resolve().parent
@@ -196,7 +196,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.api(path, query)
         except (MailError, Problem) as exc:
-            self.reply({"error": exc.code}, exc.status)
+            self.reply({"error": exc.code, **getattr(exc, "detail", {})}, exc.status)
         except (ValueError, RecursionError):
             self.reply({"error": "invalid_data"}, 422)
         except (sqlite3.Error, OSError):
@@ -342,6 +342,23 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(store.search(uid, params.get("q", ""), kinds))
         if path == "usage" and method == "GET":
             return self.reply(store.usage(uid))
+        if path == "files" and method == "GET":
+            return self.reply(store.file_list(uid))
+        if path == "uploads" and method == "POST":
+            return self.reply(store.upload_begin(uid, self.json_object()))
+        if parts[0] == "uploads" and len(parts) in (2, 3):
+            if len(parts) == 3 and parts[2] == "complete" and method == "POST":
+                return self.reply(store.upload_complete(uid, parts[1]))
+            if len(parts) == 2 and method == "GET":
+                return self.reply(store.upload_status(uid, parts[1]))
+            if len(parts) == 2 and method == "PUT":
+                offset = params.get("offset", "")
+                if not offset.isdigit():
+                    raise Problem("invalid_offset", 422)
+                size = self.body_size(CHUNK_LIMIT)
+                return self.reply(store.upload_append(uid, parts[1], int(offset), self.rfile, size))
+            if len(parts) == 2 and method == "DELETE":
+                return self.reply(store.upload_cancel(uid, parts[1]))
         if path == "files" and method == "POST":
             size = self.body_size(MAX_FILE)
             return self.reply(store.store(uid, self.rfile, size, self.headers.get_content_type()))

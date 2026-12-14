@@ -295,12 +295,13 @@ class ResearchTests(unittest.TestCase):
         Research(self.http.db)
         Research(self.http.db)  # running it again changes nothing
         with sqlite3.connect(db_path) as db:
-            self.assertEqual(db.execute("SELECT value FROM research_meta WHERE key='schema'").fetchone()[0], "2")
+            self.assertEqual(db.execute("SELECT value FROM research_meta WHERE key='schema'").fetchone()[0],
+                             str(SCHEMA_VERSION))
             self.assertEqual(db.execute("SELECT count(*) FROM research_fts").fetchone()[0], before)
         for cookie in (self.owner, self.member):
             hits = self.call("/api/research/search?q=linspace", cookie)[0]
             self.assertEqual([h["id"] for h in hits], ["nb-search0001"])
-        self.assertEqual(SCHEMA_VERSION, 2)
+        self.assertGreaterEqual(SCHEMA_VERSION, 2)
 
     def test_usage_reports_limits_and_use(self):
         usage = self.call("/api/research/usage", self.owner)[0]
@@ -310,6 +311,96 @@ class ResearchTests(unittest.TestCase):
         usage = self.call("/api/research/usage", self.owner)[0]
         self.assertEqual((usage["files_used"], usage["files"]), (len(PDF), 1))
         self.assertEqual(self.call("/api/research/usage", self.member)[0]["files"], 0)
+
+    def chunk(self, cookie, upload_id, offset, data, expect=200):
+        return self.call(f"/api/research/uploads/{upload_id}?offset={offset}", cookie, raw=data, method="PUT",
+                         expect=expect)[0]
+
+    def test_resumable_uploads(self):
+        import hashlib
+        data = PDF + bytes(range(256)) * 12  # about 3.1 KiB, sent in 1 KiB chunks
+        sha = hashlib.sha256(data).hexdigest()
+        begin = lambda cookie=self.owner, **kw: self.call("/api/research/uploads", cookie, {
+            "sha256": sha, "size": len(data), "mime": "application/pdf", **kw}, method="POST")[0]
+        with patch("omni_research.CHUNK_LIMIT", 1024), patch("server.CHUNK_LIMIT", 1024):
+            session = begin()
+            self.assertEqual((session["offset"], session["chunk"], session["complete"]), (0, 1024, False))
+            uid = session["id"]
+            self.assertEqual(self.chunk(self.owner, uid, 0, data[:1024])["offset"], 1024)
+            # Repeated and out-of-order chunks are refused with the offset the server has.
+            self.assertEqual(self.chunk(self.owner, uid, 0, data[:1024], expect=409), {"error": "offset_mismatch", "offset": 1024})
+            self.assertEqual(self.chunk(self.owner, uid, 2048, data[2048:3072], expect=409)["offset"], 1024)
+            self.chunk(self.owner, uid, 1024, data[1024:2049], expect=413)  # larger than one chunk
+            self.assertEqual(self.call("/api/research/uploads/" + uid, self.owner)[0]["offset"], 1024)
+            # Another account cannot see, extend, finish or cancel it.
+            self.call("/api/research/uploads/" + uid, self.member, expect=404)
+            self.chunk(self.member, uid, 1024, data[1024:2048], expect=404)
+            self.call(f"/api/research/uploads/{uid}/complete", self.member, {}, method="POST", expect=404)
+            self.call("/api/research/uploads/" + uid, self.member, method="DELETE")
+            # Starting again resumes the same upload; finishing early is refused.
+            again = begin()
+            self.assertEqual((again["id"], again["offset"]), (uid, 1024))
+            self.assertEqual(self.call("/api/research/usage", self.owner)[0]["uploads_pending"], len(data))
+            self.call(f"/api/research/uploads/{uid}/complete", self.owner, {}, method="POST", expect=409)
+            offset = 1024
+            while offset < len(data):
+                offset = self.chunk(self.owner, uid, offset, data[offset:offset + 1024])["offset"]
+            stored = self.call(f"/api/research/uploads/{uid}/complete", self.owner, {}, method="POST")[0]
+            self.assertEqual(stored, {"sha256": sha, "size": len(data), "mime": "application/pdf"})
+            self.assertEqual(self.call("/api/research/files/" + sha, self.owner)[0], data)
+            self.call("/api/research/uploads/" + uid, self.owner, expect=404)
+            self.assertFalse(list((self.root / "data/research").rglob("*.part")))
+            # The same bytes again: recognised, nothing to send. The member has to send its own.
+            self.assertEqual(begin(), {"complete": True, "sha256": sha, "size": len(data), "mime": "application/pdf"})
+            self.assertFalse(begin(self.member)["complete"])
+            usage = self.call("/api/research/usage", self.owner)[0]
+            self.assertEqual((usage["files"], usage["files_used"], usage["uploads_pending"]), (1, len(data), 0))
+            # Bytes that do not match the declared SHA-256 are refused and discarded.
+            other = PDF + b"tampered" * 200
+            fake = self.call("/api/research/uploads", self.owner, {"sha256": "0" * 64, "size": len(other),
+                                                                   "mime": "application/pdf"}, method="POST")[0]
+            for start in range(0, len(other), 1024):
+                self.chunk(self.owner, fake["id"], start, other[start:start + 1024])
+            self.assertEqual(self.call(f"/api/research/uploads/{fake['id']}/complete", self.owner, {}, method="POST",
+                                       expect=422)[0]["error"], "checksum_mismatch")
+            self.call("/api/research/uploads/" + fake["id"], self.owner, expect=404)
+            self.call("/api/research/files/" + "0" * 64, self.owner, expect=404)
+            # A file that claims to be a PDF but is not is refused at completion.
+            text = b"plain text " * 100
+            plain = self.call("/api/research/uploads", self.owner, {"sha256": hashlib.sha256(text).hexdigest(),
+                              "size": len(text), "mime": "application/pdf"}, method="POST")[0]
+            self.chunk(self.owner, plain["id"], 0, text[:1024])
+            self.chunk(self.owner, plain["id"], 1024, text[1024:])
+            self.call(f"/api/research/uploads/{plain['id']}/complete", self.owner, {}, method="POST", expect=422)
+            self.assertFalse(list((self.root / "data/research").rglob("*.part")))
+            # Bad requests.
+            self.call("/api/research/uploads", self.owner, {"sha256": sha, "size": MAX_FILE + 1}, method="POST", expect=413)
+            self.call("/api/research/uploads", self.owner, {"sha256": "xyz", "size": 3}, method="POST", expect=422)
+            self.chunk(self.owner, "not-an-upload-id-0000", 0, b"x", expect=404)
+            self.call(f"/api/research/uploads/{uid}?offset=-1", self.owner, raw=b"x", method="PUT", expect=422)
+        # Expired uploads disappear with their chunks.
+        stale = begin(self.member)
+        self.chunk(self.member, stale["id"], 0, data[:1000])
+        self.assertTrue(list((self.root / "data/research").rglob("*.part")))
+        with sqlite3.connect(self.root / "data/omni.sqlite3") as db:
+            db.execute("UPDATE research_uploads SET updated_at=updated_at-90000")
+        self.call("/api/research/uploads/" + stale["id"], self.member, expect=404)
+        self.call("/api/research/collect", self.member, {}, method="POST")
+        self.assertFalse(list((self.root / "data/research").rglob("*.part")))
+        with sqlite3.connect(self.root / "data/omni.sqlite3") as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM research_uploads").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM research_upload_parts").fetchone()[0], 0)
+        # The original single-request upload still works.
+        self.assertEqual(self.upload(self.member)["size"], len(PDF))
+
+    def test_file_list_shows_sizes_and_references(self):
+        sha = self.upload(self.owner)["sha256"]
+        self.put(self.owner, "paper-0001", "paper", {}, title="P")
+        self.put(self.owner, "att-000001", "attachment", {"sha256": sha, "name": "p.pdf"}, parent="paper-0001", title="p.pdf")
+        listing = self.call("/api/research/files", self.owner)[0]
+        self.assertEqual([(f["sha256"], f["size"]) for f in listing], [(sha, len(PDF))])
+        self.assertEqual([r["id"] for r in listing[0]["refs"]], ["att-000001"])
+        self.assertEqual(self.call("/api/research/files", self.member)[0], [])
 
     def test_metadata_parsers(self):
         crossref = json.dumps({"message": {"title": ["Deep Learning"], "author": [
