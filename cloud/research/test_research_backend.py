@@ -299,3 +299,93 @@ class ResearchBackendTests(unittest.TestCase):
         self.call('import?overwrite=1', 'POST', corrupt.getvalue(), headers=ctype, status=422)
         self.assertEqual(self.call('files/' + sha), PDF)
         self.assertEqual(len(list(self.root.rglob('research/*.enc'))), 1)
+
+
+SEARCH_ITEMS = {
+    'paper-search01': {'kind': 'paper', 'title': 'Machine Learning for Krill Echoes', 'body': {
+        'authors': ['Ada Lovelace'], 'year': 2024, 'doi': '10.5555/first', 'arxiv': '1706.03762v2',
+        'tags': ['深度学习与声学'], 'abstract': '机器学习 方法。α 衰减 and a C++ toolkit reach 50% recall.'}},
+    'note-search01': {'kind': 'note', 'title': 'Reading', 'body': {'text': 'Footnote about trigram matching'}},
+    'nb-search0001': {'kind': 'notebook', 'title': 'Echo analysis', 'body': {'notebook': {'nbformat': 4, 'cells': [
+        {'id': 'c1', 'cell_type': 'code', 'source': 'x = np.linspace(0, 1, 5)', 'outputs': []},
+        {'id': 'c2', 'cell_type': 'markdown', 'source': ['## Spectral ', 'whitening']}]}}},
+}
+SEARCH_CASES = [('Machine', 'paper-search01'), ('Machine Learning', 'paper-search01'), ('机器学习', 'paper-search01'),
+                ('深度学习与声学', 'paper-search01'), ('10.5555/first', 'paper-search01'),
+                ('arXiv:1706.03762', 'paper-search01'), ('1706.03762', 'paper-search01'), ('linspace', 'nb-search0001'),
+                ('C++', 'paper-search01'), ('α', 'paper-search01'), ('50% recall', 'paper-search01'),
+                ('trigram', 'note-search01'), ('Spectral whitening', 'nb-search0001')]
+
+
+class ResearchSearchAndUpgradeTests(unittest.TestCase):
+    setUp, call, upload = ResearchBackendTests.setUp, ResearchBackendTests.call, ResearchBackendTests.upload
+
+    def seed(self, user=A):
+        for item_id, item in SEARCH_ITEMS.items():
+            self.call('items/' + item_id, 'PUT', dict(item, version=0), user=user)
+
+    def account_index(self, user=A):
+        from hashlib import sha256
+        account = self.root / 'production-v1' / sha256(b'omni/production/v1/' + user.encode()).hexdigest()
+        return backend.Vault(account, user, bytes.fromhex(self.keys[user]))
+
+    def edit_index(self, user, change):
+        import sqlite3
+        vault = self.account_index(user)
+        conn = sqlite3.connect(':memory:')
+        conn.deserialize(vault.read(vault.index, b'index', backend.DB_LIMIT))
+        result = change(conn)
+        conn.commit()
+        vault.write(vault.index, b'index', conn.serialize())
+        conn.close()
+        return result
+
+    def test_global_search_regressions_and_isolation(self):
+        from urllib.parse import quote
+        self.seed()
+        for query, expected in SEARCH_CASES:
+            hits = [h['id'] for h in self.call('search?q=' + quote(query))]
+            self.assertIn(expected, hits, query)
+            self.assertEqual(self.call('search?q=' + quote(query), user=B), [], query)
+        self.assertEqual(self.call('search?q=' + quote('Machine zebra')), [])
+        self.assertEqual(self.call('search?q=' + quote('100% recall')), [])
+        self.assertEqual(self.call('search?q=' + quote('"Machine')), self.call('search?q=Machine'))
+
+    def test_opening_a_schema_1_library_rebuilds_search_once(self):
+        self.seed()
+        def downgrade(conn):
+            conn.execute("UPDATE research_fts SET content=title WHERE kind='notebook'")
+            conn.execute("UPDATE research_meta SET value='1' WHERE key='schema'")
+        self.edit_index(A, downgrade)
+        schema = lambda conn: conn.execute("SELECT value FROM research_meta WHERE key='schema'").fetchone()[0]
+        self.assertEqual(self.edit_index(A, schema), '1')
+        # A read upgrades the library and keeps the result.
+        self.assertEqual([h['id'] for h in self.call('search?q=linspace')], ['nb-search0001'])
+        self.assertEqual(self.edit_index(A, schema), str(backend.SCHEMA_VERSION))
+        self.assertEqual([h['id'] for h in self.call('search?q=linspace', child=True)], ['nb-search0001'])
+        count = lambda conn: conn.execute('SELECT count(*) FROM research_fts').fetchone()[0]
+        self.assertEqual(self.edit_index(A, count), len(SEARCH_ITEMS))
+        # A library written by a newer program is refused, not downgraded.
+        self.edit_index(A, lambda conn: conn.execute("UPDATE research_meta SET value='99' WHERE key='schema'"))
+        self.call('items', status=500)
+        self.assertEqual(self.edit_index(A, schema), '99')
+
+    def test_usage_and_backups_from_schema_1(self):
+        self.assertEqual(self.call('usage'), {'file_limit': backend.BODY_LIMIT, 'files_used': 0,
+                                              'files_limit': backend.FILES_LIMIT, 'files': 0,
+                                              'files_count_limit': backend.MAX_FILES})
+        self.upload()
+        self.assertEqual((self.call('usage')['files_used'], self.call('usage')['files']), (4096, 1))
+        self.assertEqual(self.call('usage', user=B)['files'], 0)
+        self.call(ITEM, 'PUT', NOTE)
+        archive = self.call('export')
+        ctype = {'content-type': 'application/zip'}
+        for schema, status in ((1, 200), (backend.SCHEMA_VERSION, 200), (backend.SCHEMA_VERSION + 1, 422), ('2', 422)):
+            changed = BytesIO()
+            with zipfile.ZipFile(BytesIO(archive)) as source, zipfile.ZipFile(changed, 'w') as output:
+                for name in source.namelist():
+                    data = source.read(name)
+                    if name == 'manifest.json':
+                        data = json.dumps(dict(json.loads(data), schema=schema)).encode()
+                    output.writestr(name, data)
+            self.call('import', 'POST', changed.getvalue(), user=B, headers=ctype, status=status)

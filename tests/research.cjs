@@ -225,6 +225,9 @@ test('BibTeX, search, Markdown, handwriting pages, notebook interrupt and backup
   let chooser = page.waitForEvent('filechooser');
   await page.locator('[data-act=bib-in]').click();
   await (await chooser).setFiles(bib);
+  // Same DOI as the imported PDF: the review dialog asks first (default: merge into the existing paper).
+  await page.locator("dialog.rs-sheet .rs-dup input[value=merge]").check();
+  await page.locator("dialog.rs-sheet button[value=ok]").click();
   await page.locator('.rs-row').nth(1).waitFor();
   assert.equal(await page.locator('.rs-row').count(), 2);
   assert.match(await page.locator('.rs-list').innerText(), /J\. Test/);

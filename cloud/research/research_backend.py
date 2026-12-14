@@ -239,6 +239,13 @@ class PrivateResearch(Research):
             db.execute('INSERT INTO research_files VALUES (?,?,?,?,?)', (uid, sha, size, mime, now()))
         return {'sha256': sha, 'size': size, 'mime': mime}
 
+    def usage(self, uid):
+        # The same accounting as store(): each object occupies at least one 4 KiB block.
+        count, used = self.db.conn.execute(
+            'SELECT count(*), coalesce(sum(max(size,4096)),0) FROM research_files WHERE user_id=?', (uid,)).fetchone()
+        return {'file_limit': BODY_LIMIT, 'files_used': used, 'files_limit': FILES_LIMIT, 'files': count,
+                'files_count_limit': MAX_FILES}
+
     def open_file(self, uid, sha):
         if not SHA.fullmatch(sha):
             raise Problem('not_found', 404)
@@ -325,7 +332,8 @@ def check_archive(data, backup=False):
                 files = manifest.get('files', {})
                 items = manifest.get('items')
                 if (manifest.get('format') != EXPORT_FORMAT or manifest.get('version') != 1
-                        or manifest.get('schema') != SCHEMA_VERSION or not isinstance(items, list)
+                        or type(manifest.get('schema')) is not int or not 1 <= manifest['schema'] <= SCHEMA_VERSION
+                        or not isinstance(items, list)
                         or not isinstance(files, dict) or not isinstance(manifest.get('positions', {}), dict)
                         or any(not SHA.fullmatch(key) or not isinstance(mime, str) or not MIME.fullmatch(mime)
                                for key, mime in files.items())
@@ -405,6 +413,8 @@ def dispatch(store, uid, method, path, params, headers, body):
     if path == 'search' and method == 'GET':
         kinds = set(params['kinds'].split(',')) if params.get('kinds') else None
         return answer(store.search(uid, params.get('q', ''), kinds))
+    if path == 'usage' and method == 'GET':
+        return answer(store.usage(uid))
     if path == 'files' and method == 'POST':
         return answer(store.store(uid, io.BytesIO(body), len(body), mime))
     if parts[0] == 'files' and len(parts) == 2 and method == 'GET':
@@ -513,13 +523,23 @@ def serve(directory, info, source):
                         for abandoned in folder.glob('.stage-*'):
                             abandoned.unlink()
                 with conn:
-                    result = dispatch(PrivateResearch(database), uid, 'GET' if method == 'HEAD' else method,
+                    store = PrivateResearch(database)
+                    result = dispatch(store, uid, 'GET' if method == 'HEAD' else method,
                                       path, params, headers, body)
                     del body
                     if len(result[2]) > BACKUP_LIMIT:
                         raise Problem('size_limit', 413)
                 if write:
                     database.commit_snapshot(budget)
+                elif store.upgraded_from:
+                    # A read upgraded an existing library (for example rebuilt its search index).
+                    # Keep the result so the migration runs once; if it cannot be saved now it is
+                    # simply repeated, unchanged, on the next request.
+                    try:
+                        budget = SITE_LIMIT - sum(usage(p) for p in root.iterdir() if p != account and p.is_dir())
+                        database.commit_snapshot(budget)
+                    except Problem:
+                        pass
                 return result
             finally:
                 if not vault.published:

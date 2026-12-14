@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import omni_metadata
 from omni_db import Problem
-from omni_research import Research, SCHEMA_VERSION
+from omni_research import MAX_FILE, Research, SCHEMA_VERSION
 from server import OmniServer
 
 OWNER_PASSWORD = "test-only-owner-pass"
@@ -242,6 +242,74 @@ class ResearchTests(unittest.TestCase):
             db.execute("UPDATE research_meta SET value='99' WHERE key='schema'")
         with self.assertRaises(RuntimeError):
             Research(self.http.db)
+
+    def seed_search(self, cookie):
+        self.put(cookie, "paper-search01", "paper", {
+            "authors": ["Ada Lovelace"], "year": 2024, "doi": "10.5555/first", "arxiv": "1706.03762v2",
+            "tags": ["深度学习与声学"], "abstract": "机器学习 方法。α 衰减 and a C++ toolkit reach 50% recall."},
+            title="Machine Learning for Krill Echoes")
+        self.put(cookie, "note-search01", "note", {"text": "Footnote about trigram matching", "links": ["paper-search01"]},
+                 parent="paper-search01", title="Reading")
+        self.put(cookie, "ann-search001", "annotation", {"quote": "swarm density", "comment": "check 南极磷虾 counts",
+                                                         "page": 2}, parent="paper-search01")
+        self.put(cookie, "nb-search0001", "notebook", {"notebook": {"nbformat": 4, "metadata": {}, "cells": [
+            {"id": "c1", "cell_type": "code", "source": "import numpy as np\nx = np.linspace(0, 1, 5)",
+             "outputs": [{"output_type": "stream", "name": "stdout", "text": "secret-output-token"}]},
+            {"id": "c2", "cell_type": "markdown", "source": ["## Spectral ", "whitening"]}]}}, title="Echo analysis")
+
+    SEARCH_CASES = [
+        ("Machine", "paper-search01"), ("Machine Learning", "paper-search01"), ("machine   learning", "paper-search01"),
+        ("机器学习", "paper-search01"), ("深度学习与声学", "paper-search01"), ("10.5555/first", "paper-search01"),
+        ("arXiv:1706.03762", "paper-search01"), ("1706.03762", "paper-search01"), ("linspace", "nb-search0001"),
+        ("Spectral whitening", "nb-search0001"), ("C++", "paper-search01"), ("α", "paper-search01"),
+        ("50% recall", "paper-search01"), ("trigram", "note-search01"), ("swarm density", "ann-search001"),
+        ("南极磷虾", "ann-search001"), ("Lovelace Machine", "paper-search01"), ("机器 Krill", "paper-search01"),
+    ]
+
+    def test_global_search_regressions(self):
+        from urllib.parse import quote
+        self.seed_search(self.owner)
+        search = lambda q, who=self.owner: [h["id"] for h in self.call("/api/research/search?q=" + quote(q), who)[0]]
+        for query, expected in self.SEARCH_CASES:
+            self.assertIn(expected, search(query), query)
+            self.assertEqual(search(query, self.member), [], query)  # other account: no hits
+        # AND semantics, no wildcards from %, _ or quotes, and outputs are not indexed.
+        self.assertEqual(search("Machine zebra"), [])
+        self.assertEqual(search("100% recall"), [])
+        self.assertEqual(search("50_ recall"), [])
+        self.assertEqual(search('"Machine'), ["paper-search01"])
+        self.assertEqual(search('Machine" OR "zebra'), [])
+        self.assertEqual(search("secret-output-token"), [])
+        self.assertEqual(search("   "), [])
+
+    def test_schema_2_rebuilds_the_search_index_once(self):
+        self.seed_search(self.owner)
+        self.seed_search(self.member)
+        db_path = self.root / "data/omni.sqlite3"
+        with sqlite3.connect(db_path) as db:
+            # What schema 1 left behind: notebooks indexed by title only.
+            db.execute("UPDATE research_fts SET content=title WHERE kind='notebook'")
+            db.execute("UPDATE research_meta SET value='1' WHERE key='schema'")
+            before = db.execute("SELECT count(*) FROM research_fts").fetchone()[0]
+        self.assertEqual(self.call("/api/research/search?q=linspace", self.owner)[0], [])
+        Research(self.http.db)
+        Research(self.http.db)  # running it again changes nothing
+        with sqlite3.connect(db_path) as db:
+            self.assertEqual(db.execute("SELECT value FROM research_meta WHERE key='schema'").fetchone()[0], "2")
+            self.assertEqual(db.execute("SELECT count(*) FROM research_fts").fetchone()[0], before)
+        for cookie in (self.owner, self.member):
+            hits = self.call("/api/research/search?q=linspace", cookie)[0]
+            self.assertEqual([h["id"] for h in hits], ["nb-search0001"])
+        self.assertEqual(SCHEMA_VERSION, 2)
+
+    def test_usage_reports_limits_and_use(self):
+        usage = self.call("/api/research/usage", self.owner)[0]
+        self.assertEqual((usage["file_limit"], usage["files_used"], usage["files"]), (MAX_FILE, 0, 0))
+        self.upload(self.owner)
+        self.upload(self.owner)
+        usage = self.call("/api/research/usage", self.owner)[0]
+        self.assertEqual((usage["files_used"], usage["files"]), (len(PDF), 1))
+        self.assertEqual(self.call("/api/research/usage", self.member)[0]["files"], 0)
 
     def test_metadata_parsers(self):
         crossref = json.dumps({"message": {"title": ["Deep Learning"], "author": [

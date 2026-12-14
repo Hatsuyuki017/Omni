@@ -340,6 +340,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "search" and method == "GET":
             kinds = set(params["kinds"].split(",")) if params.get("kinds") else None
             return self.reply(store.search(uid, params.get("q", ""), kinds))
+        if path == "usage" and method == "GET":
+            return self.reply(store.usage(uid))
         if path == "files" and method == "POST":
             size = self.body_size(MAX_FILE)
             return self.reply(store.store(uid, self.rfile, size, self.headers.get_content_type()))
