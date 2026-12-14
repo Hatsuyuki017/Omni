@@ -825,7 +825,7 @@ export function infoView(root, paper, editing) {
         <section class="panel"><header class="panel__head"><h4 class="panel__title">${t('导出与备份', 'Export & backup')}</h4></header>
           <div class="row">
             <button class="btn btn--sm" data-act="bib">BibTeX</button>
-            <a class="btn btn--sm" href="api/research/export?id=${paper.id}" download="${esc(R.safeName(paper.title))}.zip">${t('备份此文献 (.zip)', 'Back up this paper (.zip)')}</a>
+            <button class="btn btn--sm" data-act="backup">${t('备份此文献 (.zip)', 'Back up this paper (.zip)')}</button>
             <button class="btn btn--sm btn--danger" data-act="trash">${t('移到回收站', 'Move to trash')}</button>
           </div></section>
       </aside>
@@ -867,6 +867,9 @@ export function infoView(root, paper, editing) {
         await lookupAndApply(R.item(paper.id), answer.id);
         toast(t('已补全元数据', 'Metadata updated'));
         location.hash = '#/research/paper/' + paper.id + '/info';
+      } else if (act === 'backup') {
+        const done = await R.backup(paper.id, R.safeName(paper.title));
+        if (done.volumes > 1) toast(t(`此文献备份较大，已分为 ${done.volumes} 卷：${done.names.join('、')}`, `Split into ${done.volumes} volumes: ${done.names.join(', ')}`));
       } else if (act === 'bib') {
         R.download(R.safeName(paper.body?.citekey || paper.title) + '.bib', toBibtex([R.item(paper.id)]), 'application/x-bibtex');
       } else if (act === 'trash') {

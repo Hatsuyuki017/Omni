@@ -379,9 +379,14 @@ class Handler(BaseHTTPRequestHandler):
             if not match:
                 raise Problem("unsupported_source", 422)
             return self.reply(self.fetch_arxiv_pdf(uid, match.group(1)))
+        if path == "export/plan" and method == "GET":
+            return self.reply(store.export_plan(uid, params.get("id") or None))
         if path == "export" and method == "GET":
-            blob = store.export(uid, params.get("id") or None)
-            name = "omni-research-" + (params.get("id") or "library") + ".zip"
+            volume = params.get("volume")
+            if volume is not None and not re.fullmatch(r"[1-9][0-9]{0,3}", volume):
+                raise Problem("invalid_data", 422)
+            blob = store.export(uid, params.get("id") or None, int(volume) if volume else None, params.get("set"))
+            name = "omni-research-" + (params.get("id") or "library") + (f".part{volume}" if volume else "") + ".zip"
             self.send_response(200)
             self.send_header("Content-Type", "application/zip")
             self.send_header("Content-Length", str(len(blob)))

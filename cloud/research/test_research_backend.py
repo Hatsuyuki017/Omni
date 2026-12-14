@@ -526,6 +526,101 @@ class NotebookRunHistoryTests(unittest.TestCase):
         self.assertEqual(self.call(item, user=B)['body'], self.call(item)['body'])
 
 
+class LargeLibraryBackupTests(unittest.TestCase):
+    """P1-08 (Quiz PR #7 review): with OMNI_RESEARCH_ACCOUNT_MIB=64 an account may hold four
+    14 MiB files, but a backup had to fit one 52 MiB request and the host killed any answer over
+    53 MiB, so export answered 413 and the library could not be backed up or moved. Backups
+    larger than one request are now split into volumes, every limit comes from the worker, and
+    an invalid configuration stops the host from starting."""
+    setUp, call, upload = ResearchBackendTests.setUp, ResearchBackendTests.call, ResearchBackendTests.upload
+
+    def limits(self, **env):
+        clean = {k: v for k, v in os.environ.items() if not k.startswith('OMNI_RESEARCH_')}
+        return subprocess.run([sys.executable, '-B', backend.__file__, '--limits'], env={**clean, **env},
+                              capture_output=True, text=True, timeout=10)
+
+    def test_configuration_is_checked_before_start(self):
+        result = self.limits(OMNI_RESEARCH_ACCOUNT_MIB='64')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        limits = json.loads(result.stdout)
+        self.assertEqual((limits['account'], limits['archive'], limits['body']), (64 << 20, 52 << 20, 16 << 20))
+        self.assertLessEqual(limits['volume'], limits['archive'])
+        # Local Omni splits backups at the same size, so a local backup restores in the cloud.
+        import omni_research
+        self.assertEqual(limits['volume'], omni_research.BACKUP_VOLUME_BYTES)
+        for env, words in [({'OMNI_RESEARCH_ACCOUNT_MIB': '64MB'}, 'not a positive whole number'),
+                           ({'OMNI_RESEARCH_FILE_MIB': '0'}, 'not a positive whole number'),
+                           ({'OMNI_RESEARCH_FILE_MIB': '100'}, 'outside 1..48'),
+                           ({'OMNI_RESEARCH_FILE_MIB': '32', 'OMNI_RESEARCH_ACCOUNT_MIB': '16'}, 'larger than'),
+                           ({'OMNI_RESEARCH_ACCOUNT_MIB': '512', 'OMNI_RESEARCH_SITE_MIB': '256'}, 'larger than')]:
+            result = self.limits(**env)
+            self.assertEqual(result.returncode, 2, env)
+            self.assertIn(words, result.stderr)
+            self.assertFalse(result.stdout)
+
+    def test_64_mib_account_backs_up_56_mib_in_volumes_and_restores_every_file(self):
+        import hashlib
+        clean = {k: v for k, v in os.environ.items() if not k.startswith('OMNI_RESEARCH_')}
+        with patch.dict(os.environ, {**clean, 'OMNI_RESEARCH_ACCOUNT_MIB': '64'}, clear=True):
+            blobs = [b'%PDF-1.4\n' + os.urandom((14 << 20) - 16) + b'\n%%EOF' for _ in range(4)]
+            shas = [self.upload(blob, child=True)['sha256'] for blob in blobs]
+            self.assertEqual(shas, [hashlib.sha256(b).hexdigest() for b in blobs])
+            self.call('items/paper-big01', 'PUT', {'version': 0, 'kind': 'paper', 'title': 'Big',
+                                                    'body': {'attachments': [{'sha256': s} for s in shas]}}, child=True)
+            self.call(ITEM, 'PUT', NOTE, child=True)
+            # One request cannot carry 56 MiB: the old answer was a bare 413. Now it says how many volumes.
+            refused = self.call('export', status=413, child=True)
+            self.assertEqual(refused['error'], 'size_limit')
+            self.assertEqual(refused['volumes'], 2)
+            plan = self.call('export/plan', child=True)
+            self.assertEqual(plan['volumes'], 2)
+            self.assertGreater(plan['bytes'], 56 << 20)
+            volumes = [self.call(f'export?volume={n}&set={plan["set"]}', child=True) for n in (1, 2)]
+            for blob in volumes:
+                self.assertLessEqual(len(blob), backend.BACKUP_LIMIT)
+                backend.check_archive(blob, backup=True)
+            with zipfile.ZipFile(BytesIO(volumes[0])) as archive:
+                first = json.loads(archive.read('manifest.json'))
+            self.assertEqual((first['version'], first['volume'], first['volumes']), (2, 1, 2))
+            self.assertEqual(sorted(first['library_files']), sorted(shas))
+            self.assertEqual({i['id'] for i in first['items']}, {'paper-big01', 'note-00001'})
+            # A change between two volume downloads is detected, never mixed into one backup.
+            self.call(ITEM, 'PUT', dict(NOTE, version=1, title='changed'), child=True)
+            changed = self.call(f'export?volume=2&set={plan["set"]}', status=409, child=True)
+            self.assertEqual(changed['error'], 'export_changed')
+            plan = self.call('export/plan', child=True)
+            volumes = [self.call(f'export?volume={n}&set={plan["set"]}', child=True) for n in (1, 2)]
+            zipped = {'content-type': 'application/zip'}
+            # Restore into a blank account: the volume with the items waits for the file volumes.
+            missing = self.call('import', 'POST', volumes[0], user=B, headers=zipped, status=422, child=True)
+            self.assertEqual((missing['error'], missing['missing'], missing['volumes']), ('missing_volume', 1, 2))
+            self.assertEqual(self.call('items', user=B, child=True)['items'], [])
+            part = self.call('import', 'POST', volumes[1], user=B, headers=zipped, child=True)
+            self.assertEqual((part['volume'], part['created']), (2, 0))
+            done = self.call('import', 'POST', volumes[0], user=B, headers=zipped, child=True)
+            self.assertEqual((done['created'], done['files']), (2, 4))
+            for sha, blob in zip(shas, blobs):
+                restored = self.call('files/' + sha, user=B, child=True)
+                self.assertEqual(hashlib.sha256(restored).hexdigest(), sha)
+                self.assertEqual(restored, blob)
+            self.assertEqual(self.call(ITEM, user=B)['title'], 'changed')
+            self.assertEqual(self.call('usage', user=B)['files'], 4)
+
+    def test_small_backups_keep_the_single_file_format(self):
+        stored = self.upload()
+        self.call('items/paper-small1', 'PUT', {'version': 0, 'kind': 'paper', 'title': 'S',
+                                                 'body': {'attachments': [{'sha256': stored['sha256']}]}})
+        plan = self.call('export/plan')
+        self.assertEqual(plan['volumes'], 1)
+        blob = self.call('export')
+        with zipfile.ZipFile(BytesIO(blob)) as archive:
+            manifest = json.loads(archive.read('manifest.json'))
+        # Version 1, as before: older Omni builds and older backups stay interchangeable.
+        self.assertEqual(manifest['version'], 1)
+        self.assertNotIn('volume', manifest)
+        self.assertEqual(self.call('import', 'POST', blob, user=B, headers={'content-type': 'application/zip'})['files'], 1)
+
+
 class ResearchUploadTests(unittest.TestCase):
     setUp, call, upload = ResearchBackendTests.setUp, ResearchBackendTests.call, ResearchBackendTests.upload
     account_index = ResearchSearchAndUpgradeTests.account_index

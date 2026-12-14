@@ -409,6 +409,56 @@ export function autosaver(entry, { delay = 900, retry = 1500, onStatus = () => {
   };
 }
 
+// Address of a backup download (the cloud build adds the account to it).
+export const exportHref = query => 'api/research/export?' + query;
+
+// Back up the library, or one paper with everything under it. A backup that fits one request
+// downloads as one .zip, as before. A larger one comes as volumes of one consistent set
+// (name.part1of3.zip, ...): if anything changes between two volumes, all are fetched again.
+// Returns { volumes, names }.
+export async function backup(id = null, name = null) {
+  const scope = id ? 'id=' + encodeURIComponent(id) : '';
+  const base = name || 'omni-research-' + (id || 'library');
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const plan = await call('export/plan' + (scope ? '?' + scope : ''));
+    if (plan.volumes === 1) {
+      const link = document.createElement('a');
+      link.href = exportHref(scope);
+      link.download = base + '.zip';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      return { volumes: 1, names: [base + '.zip'] };
+    }
+    const parts = [];
+    try {
+      for (let n = 1; n <= plan.volumes; n++) parts.push(await call(`export?${scope ? scope + '&' : ''}volume=${n}&set=${plan.set}`));
+    } catch (error) {
+      if (error.code === 'export_changed') continue;
+      throw error;
+    }
+    const names = parts.map((_, i) => `${base}.part${i + 1}of${plan.volumes}.zip`);
+    parts.forEach((blob, i) => download(names[i], blob, 'application/zip'));
+    return { volumes: plan.volumes, names };
+  }
+  throw new ApiError('export_changed', 409);
+}
+
+// Restore backup files: a single .zip, or every volume of a split backup in any order (volumes
+// with only files go first; the one with the items follows once all its files are there).
+export async function restoreBackup(files, overwrite = false) {
+  const path = 'import' + (overwrite ? '?overwrite=1' : '');
+  const total = { created: 0, replaced: 0, kept: 0, files: 0, volumes: 0 };
+  const add = result => { for (const k of ['created', 'replaced', 'kept', 'files']) total[k] += result[k] || 0; total.volumes++; };
+  const later = [];
+  for (const file of files) {
+    try { add(await call(path, { method: 'POST', raw: file, type: 'application/zip' })); }
+    catch (error) { if (error.code === 'missing_volume') later.push(file); else throw error; }
+  }
+  for (const file of later) add(await call(path, { method: 'POST', raw: file, type: 'application/zip' }));
+  return total;
+}
+
 export function download(name, content, type = 'application/octet-stream') {
   const link = document.createElement('a');
   link.download = name;

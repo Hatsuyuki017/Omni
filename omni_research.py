@@ -51,6 +51,31 @@ ITEM_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
 SHA = re.compile(r"[0-9a-f]{64}")
 MIME = re.compile(r"[a-z0-9.+-]{1,40}/[a-z0-9.+-]{1,80}")
 EXPORT_FORMAT = "omni-research"
+# One backup file: the cloud accepts 52 MiB per backup request; 1 MiB is left for ZIP headers.
+BACKUP_VOLUME_BYTES = 51 * 1024 * 1024
+
+
+def backup_volumes(manifest_bytes, sizes, limit):
+    """Split files into backup volumes of at most `limit` bytes each, the manifest in the first.
+    Deterministic for the same library (largest files first, then by hash)."""
+    order = sorted(sizes, key=lambda sha: (-sizes[sha], sha))
+    # Room for the per-volume fields of a multi-volume manifest and the ZIP headers.
+    overhead = 4096 + 160 * len(sizes)
+    if limit is None or manifest_bytes + sum(sizes.values()) + overhead <= limit:
+        return [order]
+    volumes, room = [[]], [limit - manifest_bytes - overhead]
+    for sha in order:
+        for index, left in enumerate(room):
+            if sizes[sha] + 512 <= left:
+                volumes[index].append(sha)
+                room[index] -= sizes[sha] + 512
+                break
+        else:
+            if sizes[sha] + 4096 > limit:
+                raise Problem("size_limit", 413)
+            volumes.append([sha])
+            room.append(limit - 4096 - sizes[sha] - 512)
+    return volumes
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS research_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -179,6 +204,13 @@ CREATE TABLE IF NOT EXISTS research_upload_parts (
   FOREIGN KEY (user_id, upload_id) REFERENCES research_uploads(user_id, id) ON DELETE CASCADE
 )
 """
+
+
+class Detailed(Problem):
+    """A problem whose reply carries extra fields (for example how many backup volumes are needed)."""
+    def __init__(self, code, status, **detail):
+        super().__init__(code, status)
+        self.detail = detail
 
 
 class UploadOffset(Problem):
@@ -860,8 +892,13 @@ class Research:
 
     # ---------- backup and restore ----------
 
-    def export(self, uid, root_id=None):
-        """Zip the selected paper (with everything under it) or the whole library, files included."""
+    # Largest backup file, in bytes (manifest and files together). Larger backups are split into
+    # volumes. Local Omni uses the cloud's size so a local backup can be restored in the cloud.
+    VOLUME_BYTES = BACKUP_VOLUME_BYTES
+    MANIFEST_LIMIT = None  # The cloud also bounds the item manifest.
+
+    def _selection(self, uid, root_id):
+        """Items, reading positions and the files they use for a backup of one paper or the library."""
         with self.db.connect() as db:
             if root_id:
                 if not db.execute("SELECT 1 FROM research_items WHERE user_id=? AND id=?", (uid, root_id)).fetchone():
@@ -885,19 +922,71 @@ class Research:
                     item["parent"] = None
             positions = {r["target"]: json.loads(r["body"]) for r in db.execute(
                 "SELECT * FROM research_positions WHERE user_id=?", (uid,)) if r["target"] in ids}
-            files = {r["sha256"]: r["mime"] for r in db.execute(
-                "SELECT sha256, mime FROM research_files WHERE user_id=?", (uid,))}
-        used = {sha for sha in files if any(sha in json.dumps(i["body"]) for i in items)}
+            stored = {r["sha256"]: (r["mime"], r["size"]) for r in db.execute(
+                "SELECT sha256, mime, size FROM research_files WHERE user_id=?", (uid,))}
+        used = set()
+        for item in items:
+            used.update(SHA_IN_TEXT.findall(json.dumps(item["body"], ensure_ascii=False)))
+        files = {sha: stored[sha] for sha in sorted(used) if sha in stored}
+        return items, positions, files
+
+    def _file_bytes(self, uid, sha):
+        path = self.file_path(uid, sha)
+        return path.read_bytes() if path.is_file() else None
+
+    def _backup(self, uid, root_id):
+        items, positions, files = self._selection(uid, root_id)
+        manifest = {"format": EXPORT_FORMAT, "version": 1, "schema": SCHEMA_VERSION, "root": root_id,
+                    "items": items, "positions": positions, "files": {sha: files[sha][0] for sha in files}}
+        raw = json.dumps(manifest, ensure_ascii=False, separators=(",", ":")).encode()
+        if self.MANIFEST_LIMIT and len(raw) > self.MANIFEST_LIMIT:
+            raise Problem("size_limit", 413)
+        # The same library always gives the same set; any change to an item, position or file changes it,
+        # so volumes downloaded one by one are known to belong together.
+        backup_set = hashlib.sha256(raw + json.dumps(sorted((s, f[1]) for s, f in files.items())).encode()).hexdigest()[:32]
+        volumes = backup_volumes(len(raw), {sha: files[sha][1] for sha in files}, self.VOLUME_BYTES)
+        return manifest, raw, files, backup_set, volumes
+
+    def export_plan(self, uid, root_id=None):
+        """How many backup files a backup of this selection takes, and the set they belong to."""
+        _, raw, files, backup_set, volumes = self._backup(uid, root_id)
+        return {"volumes": len(volumes), "set": backup_set,
+                "bytes": len(raw) + sum(size for _, size in files.values()),
+                "volume_bytes": self.VOLUME_BYTES}
+
+    def export(self, uid, root_id=None, volume=None, backup_set=None):
+        """Zip the selected paper (with everything under it) or the whole library, files included.
+        Without `volume` the backup must fit one file (the format every Omni version reads).
+        With `volume` (1-based) and the `backup_set` from export_plan, one volume of a larger backup:
+        volume 1 holds every item and lists every file; each volume carries its share of the files."""
+        manifest, raw, files, current, volumes = self._backup(uid, root_id)
+        if volume is None:
+            if len(volumes) > 1:
+                raise Detailed("size_limit", 413, volumes=len(volumes), set=current)
+            chosen, manifest["exported"] = volumes[0], now()
+        else:
+            if backup_set != current:
+                raise Detailed("export_changed", 409, set=current, volumes=len(volumes))
+            if not 1 <= volume <= len(volumes):
+                raise Problem("not_found", 404)
+            chosen = volumes[volume - 1]
+            listed = manifest["files"]
+            manifest = {**manifest, "version": 2, "exported": now(), "set": current,
+                        "volume": volume, "volumes": len(volumes),
+                        "files": {sha: files[sha][0] for sha in chosen}}
+            if volume == 1:
+                manifest["library_files"] = listed
+            else:
+                manifest.update(items=[], positions={})
         buffer = io.BytesIO()
-        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-            manifest = {"format": EXPORT_FORMAT, "version": 1, "schema": SCHEMA_VERSION, "exported": now(),
-                        "root": root_id, "items": items, "positions": positions,
-                        "files": {sha: files[sha] for sha in sorted(used)}}
-            archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=1))
-            for sha in sorted(used):
-                path = self.file_path(uid, sha)
-                if path.is_file():
-                    archive.write(path, "files/" + sha)
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, separators=(",", ":")),
+                             compress_type=zipfile.ZIP_DEFLATED)
+            del raw
+            for sha in chosen:
+                data = self._file_bytes(uid, sha)
+                if data is not None:
+                    archive.writestr("files/" + sha, data)
         return buffer.getvalue()
 
     def restore(self, uid, blob, overwrite=False):
@@ -920,6 +1009,23 @@ class Research:
                 stored = self.store(uid, source, info.file_size, mime)
             if stored["sha256"] != sha:
                 raise Problem("corrupt_file", 422)
+        if manifest.get("version") == 2:
+            # One volume of a larger backup. Volumes with only files are stored first (they are
+            # kept like fresh uploads until the volume with the items refers to them); the volume
+            # with the items is restored once every file it lists is here.
+            volume, volumes = manifest.get("volume"), manifest.get("volumes")
+            if type(volume) is not int or type(volumes) is not int or not 1 <= volume <= volumes:
+                raise Problem("invalid_backup", 422)
+            if volume > 1:
+                return {"created": 0, "kept": 0, "replaced": 0, "files": len(files),
+                        "volume": volume, "volumes": volumes, "set": manifest.get("set")}
+            listed = manifest.get("library_files") or {}
+            with self.db.connect() as db:
+                present = {r["sha256"] for r in db.execute("SELECT sha256 FROM research_files WHERE user_id=?", (uid,))}
+            missing = [sha for sha in listed if sha not in present]
+            if missing:
+                raise Detailed("missing_volume", 422, missing=len(missing), volumes=volumes, set=manifest.get("set"))
+            files = listed
         items = sorted(manifest["items"], key=lambda i: self._depth(manifest["items"], i))
         created, kept, replaced = 0, 0, 0
         for item in items:

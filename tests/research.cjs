@@ -329,7 +329,7 @@ test('BibTeX, search, Markdown, handwriting pages, notebook interrupt and backup
   // The full backup is a zip with the manifest and the PDF.
   await page.goto(base + '#/research/manage');
   const backup = page.waitForEvent('download');
-  await page.locator('a[href="api/research/export"]').click();
+  await page.locator('.panel [data-act=backup]').click();
   const zip = readFileSync(await (await backup).path());
   assert.equal(zip.subarray(0, 2).toString(), 'PK');
   assert.ok(zip.includes(Buffer.from('manifest.json')));

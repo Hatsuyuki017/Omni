@@ -36,25 +36,61 @@ MIB = 1 << 20
 FILE_CEILING = 48 * MIB
 
 
+SETTINGS = {  # key: (variable, default, lowest, highest, unit)
+    'file': ('OMNI_RESEARCH_FILE_MIB', 16 * MIB, MIB, FILE_CEILING, MIB),
+    'account': ('OMNI_RESEARCH_ACCOUNT_MIB', 32 * MIB, MIB, 1 << 40, MIB),
+    'files': ('OMNI_RESEARCH_ACCOUNT_FILES', 512, 1, 100000, 1),
+    'site': ('OMNI_RESEARCH_SITE_MIB', 256 * MIB, MIB, 1 << 44, MIB),
+    'reserve': ('OMNI_RESEARCH_RESERVE_MIB', 128 * MIB, 16 * MIB, 1 << 40, MIB),
+}
+
+
 def configured(env):
     """Storage limits from the environment. Unset, empty or invalid values keep the defaults,
-    which are the long-standing production limits; out-of-range values are clamped."""
-    def read(name, default, low, high, unit=MIB):
+    which are the long-standing production limits; out-of-range values are clamped.
+    The host checks the same variables with `validate` before it starts, so in production
+    a value is either used as written or the service does not start."""
+    def read(name, default, low, high, unit):
         raw = (env.get(name) or '').strip()
         if not raw.isdigit() or int(raw) == 0:
             return default
         return max(low, min(high, int(raw) * unit))
-    return {
-        'file': read('OMNI_RESEARCH_FILE_MIB', 16 * MIB, MIB, FILE_CEILING),
-        'account': read('OMNI_RESEARCH_ACCOUNT_MIB', 32 * MIB, MIB, 1 << 40),
-        'files': read('OMNI_RESEARCH_ACCOUNT_FILES', 512, 1, 100000, unit=1),
-        'site': read('OMNI_RESEARCH_SITE_MIB', 256 * MIB, MIB, 1 << 44),
-        'reserve': read('OMNI_RESEARCH_RESERVE_MIB', 128 * MIB, 16 * MIB, 1 << 40),
-    }
+    return {key: read(*setting) for key, setting in SETTINGS.items()}
+
+
+def validate(env):
+    """Problems with the configured limits, in words for the operator (empty when all are usable)."""
+    problems = []
+    for name, default, low, high, unit in SETTINGS.values():
+        raw = env.get(name)
+        if raw is None or raw.strip() == '':
+            continue
+        if not raw.strip().isdigit() or int(raw) == 0:
+            problems.append(f'{name}={raw!r} is not a positive whole number')
+        elif not low <= int(raw) * unit <= high:
+            problems.append(f'{name}={raw} is outside {low // unit}..{high // unit}')
+    if not problems:
+        limits = configured(env)
+        if limits['file'] > limits['account']:
+            problems.append('OMNI_RESEARCH_FILE_MIB is larger than OMNI_RESEARCH_ACCOUNT_MIB')
+        if limits['account'] > limits['site']:
+            problems.append('OMNI_RESEARCH_ACCOUNT_MIB is larger than OMNI_RESEARCH_SITE_MIB')
+    return problems
+
+
+def limits_report(env):
+    """The limits the host must apply in front of this worker. One place decides them."""
+    limits = configured(env)
+    return {'body': BODY_LIMIT, 'archive': BACKUP_LIMIT, 'volume': PrivateResearch.VOLUME_BYTES,
+            'file': limits['file'], 'account': limits['account'], 'files': limits['files'],
+            'site': limits['site'], 'reserve': limits['reserve'], 'database': DB_LIMIT}
 
 
 LIMITS = configured(os.environ)
-BODY_LIMIT, BACKUP_LIMIT = 16 * MIB, 52 * MIB  # Bytes per request (one upload chunk is at most 4 MiB)
+# Bytes per request: 16 MiB for JSON and upload chunks (one chunk is at most 4 MiB); 52 MiB for one
+# backup file each way. A larger library is exported as several backup files (volumes), so this
+# limit never depends on the account quota. The host reads these from `--limits`.
+BODY_LIMIT, BACKUP_LIMIT = 16 * MIB, 52 * MIB
 FILE_LIMIT = LIMITS['file']
 DB_LIMIT, FILES_LIMIT, SITE_LIMIT = 16 * MIB, LIMITS['account'], LIMITS['site']
 MAX_ITEMS, MAX_FILES = 2048, LIMITS['files']
@@ -274,6 +310,9 @@ class PrivateResearch(Research):
     INDEX_CEILING = int(DB_LIMIT * 0.6)
     # History in the fixed-size database: at most 4 MiB per item and 6 MiB for the account.
     HISTORY_ITEM_BYTES, HISTORY_TOTAL_BYTES = 4 * MIB, 6 * MIB
+    # One backup file must pass the same request limit on the way in as on the way out.
+    VOLUME_BYTES = BACKUP_LIMIT - MIB
+    MANIFEST_LIMIT = 20 * MIB
 
     def __init__(self, database):
         super().__init__(database)
@@ -379,45 +418,9 @@ class PrivateResearch(Research):
         self.db.conn.executemany('DELETE FROM research_files WHERE user_id=? AND sha256=?', [(uid, x) for x in unused])
         return {'removed': unused, 'kept': len(recent)}
 
-    def export(self, uid, root_id=None):
-        # Preserve Omni's portable selection semantics without writing decrypted files.
-        db = self.db.conn
-        if root_id:
-            self.get(uid, root_id)
-            ids = set(self._subtree(db, uid, root_id))
-            marks = ','.join('?' * len(ids))
-            ids.update(r[0] for r in db.execute(
-                f'SELECT dst FROM research_links WHERE user_id=? AND src IN ({marks})', (uid, *ids)))
-            for row in db.execute('SELECT src FROM research_links WHERE user_id=? AND dst=?', (uid, root_id)):
-                ids.update(self._subtree(db, uid, row[0]))
-            rows = db.execute('SELECT * FROM research_items WHERE user_id=?', (uid,))
-            items = [self._row(r) for r in rows if r['id'] in ids]
-        else:
-            items = [self._row(r) for r in db.execute(
-                'SELECT * FROM research_items WHERE user_id=? AND deleted_at IS NULL', (uid,))]
-        ids = {item['id'] for item in items}
-        used = set()
-        for item in items:
-            if item['parent'] not in ids:
-                item['parent'] = None
-            used.update(SHA.findall(json.dumps(item['body'], ensure_ascii=False)))
-        positions = {r['target']: json.loads(r['body']) for r in
-                     db.execute('SELECT * FROM research_positions WHERE user_id=?', (uid,)) if r['target'] in ids}
-        files = {r['sha256']: r['mime'] for r in db.execute('SELECT * FROM research_files WHERE user_id=?', (uid,))
-                 if r['sha256'] in used}
-        manifest = {'format': EXPORT_FORMAT, 'version': 1, 'schema': SCHEMA_VERSION, 'exported': now(),
-                    'root': root_id, 'items': items, 'positions': positions, 'files': files}
-        raw = json.dumps(manifest, ensure_ascii=False, separators=(',', ':')).encode()
-        if len(raw) > 20 * MIB:
-            raise Problem('size_limit', 413)
-        del manifest, items, positions
-        output = io.BytesIO()
-        with zipfile.ZipFile(output, 'w') as archive:
-            archive.writestr('manifest.json', raw, compress_type=zipfile.ZIP_DEFLATED)
-            del raw
-            for sha in files:
-                archive.writestr('files/' + sha, self.open_file(uid, sha)[0].getvalue())
-        return output.getvalue()
+    def _file_bytes(self, uid, sha):
+        # Decrypted in memory only, one file at a time, never written to disk.
+        return self.open_file(uid, sha)[0].getvalue()
 
 
 def check_archive(data, backup=False):
@@ -440,7 +443,17 @@ def check_archive(data, backup=False):
                 manifest = json.loads(archive.read('manifest.json').decode())
                 files = manifest.get('files', {})
                 items = manifest.get('items')
-                if (manifest.get('format') != EXPORT_FORMAT or manifest.get('version') != 1
+                version = manifest.get('version')
+                if version == 2:
+                    volume, volumes, listed = manifest.get('volume'), manifest.get('volumes'), manifest.get('library_files', {})
+                    if (type(volume) is not int or type(volumes) is not int or not 1 <= volume <= volumes <= 4096
+                            or not isinstance(manifest.get('set'), str) or not re.fullmatch(r'[0-9a-f]{32}', manifest['set'])
+                            or not isinstance(listed, dict) or len(listed) > MAX_FILES
+                            or any(not SHA.fullmatch(key) or not isinstance(mime, str) or not MIME.fullmatch(mime)
+                                   for key, mime in listed.items())
+                            or (volume > 1 and (items or listed))):
+                        raise Problem('invalid_backup', 422)
+                if (manifest.get('format') != EXPORT_FORMAT or version not in (1, 2)
                         or type(manifest.get('schema')) is not int or not 1 <= manifest['schema'] <= SCHEMA_VERSION
                         or not isinstance(items, list)
                         or not isinstance(files, dict) or not isinstance(manifest.get('positions', {}), dict)
@@ -559,13 +572,18 @@ def dispatch(store, uid, method, path, params, headers, body):
         check_archive(file.getvalue())
         file.close()
         return answer(store.inspect_goodnotes(uid, parts[1]))
-    if path == 'export' and method == 'GET':
+    if path in ('export', 'export/plan') and method == 'GET':
         key = params.get('id') or None
         if key and not ITEM_ID.fullmatch(key):
             raise Problem('invalid_id', 422)
-        blob = store.export(uid, key)
-        return 200, {'content-type': 'application/zip',
-                     'content-disposition': f'attachment; filename="omni-research-{key or "library"}.zip"'}, blob
+        if path == 'export/plan':
+            return answer(store.export_plan(uid, key))
+        volume = params.get('volume')
+        if volume is not None and not re.fullmatch(r'[1-9][0-9]{0,3}', volume):
+            raise Problem('invalid_data', 422)
+        blob = store.export(uid, key, int(volume) if volume else None, params.get('set'))
+        name = 'omni-research-' + (key or 'library') + (f'.part{volume}' if volume else '') + '.zip'
+        return 200, {'content-type': 'application/zip', 'content-disposition': f'attachment; filename="{name}"'}, blob
     if path == 'import' and method == 'POST':
         if mime != 'application/zip':
             raise Problem('zip_required', 415)
@@ -712,6 +730,13 @@ def main(directory, source, output):
 
 
 if __name__ == '__main__':
+    if sys.argv[1:] == ['--limits']:
+        problems = validate(os.environ)
+        if problems:
+            sys.stderr.write('Invalid research storage configuration: ' + '; '.join(problems) + '\n')
+            sys.exit(2)
+        sys.stdout.write(json.dumps(limits_report(os.environ)) + '\n')
+        sys.exit(0)
     os.umask(0o077)
     import resource
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
