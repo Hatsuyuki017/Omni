@@ -1,6 +1,6 @@
-# Omni 科研模块回归测试（2026-12-14）
+# Omni 科研模块回归测试（2026-12-14，含第二轮）
 
-[修复记录](Research-Fix-Plan.md) · [最新验收](Research-Acceptance-Latest.md) · [测试说明](Research-Testing.md)
+[第二轮修复记录](Research-Fix-Round-2.md) · [修复记录](Research-Fix-Plan.md) · [最新验收](Research-Acceptance-Latest.md) · [测试说明](Research-Testing.md)
 
 所有测试都使用临时数据库、临时目录和合成数据：程序生成的 PDF、BibTeX、CSV 和 Notebook。不访问生产数据库，不使用真实论文或笔记。
 
@@ -36,7 +36,67 @@ PATH=<venv>/bin:$PATH OMNI=../Omni node --test --test-concurrency=1 tests/browse
 3. 重新构建 `server/omni`。
 4. 运行 Quiz 全部 Python、Node 和 DOM 测试。
 
-## 结果（修复后：Omni bd5a3dd，Quiz b7cad1a）
+## 第二轮结果（Omni 代码 90e0b2a 之后只改文档；Quiz 资源由 Omni 分支构建）
+
+| 套件 | 通过 | 失败 | 跳过 |
+| --- | --- | --- | --- |
+| Omni Python（`tests/test_*.py`） | 52 | 0 | 0 |
+| 云端科研后端（`cloud/research/test_*.py`，含旧库升级、Notebook 长运行、分卷备份） | 25 | 0 | 0 |
+| Omni Node 单元测试（`tests/*.test.mjs`） | 23 | 0 | 1（练习 DOM 测试，与科研无关） |
+| Omni 浏览器测试（`tests/*.cjs`，科研 32 项） | 46 | 0 | 1（依赖 NeurIPS 私有检出，与科研无关） |
+| Quiz 完整 CI（`tools/ci.py --omni ../Omni`） | Node 135、Python 12、Omni Python 52 | 0 | 0 |
+| Quiz 云端浏览器测试（`research.e2e.mjs`、`research-flow.e2e.mjs`） | 6 | 0 | 0 |
+
+偶发问题：`research.cjs` 的「global search」在一次连续运行中失败过 1 次。之后单独运行 3 次、整组运行 2 次都通过。没有拿到失败输出，原因未查明，暂记为偶发。
+
+### 第二轮新增测试
+
+| 文件 / 测试 | 对应问题 | 内容 |
+| --- | --- | --- |
+| `LegacyLibraryUpgradeTests`（云端） | P0-01 | 用 4d27706 生成的旧库：升级、子进程重开、导出、恢复到空白账号、升级后可写、重建索引 |
+| `test_search_index_never_blocks_saving_or_reading` | P0-01 | 索引超出预算时仍可保存和读取 |
+| `research-ink-merge.cjs`（2 项） | P1-01、P1-02 | 手写页和 PDF：B→A→B 后 3 笔；撤销只撤本窗口 |
+| `research-drafts.cjs`（3 项） | P1-03 | 笔记刷新、文档新窗口、Notebook 冲突 |
+| `research-import-tx.cjs`（3 项） | P1-04、P1-05 | 回滚保留他窗 PNG；丢失文献或附件的响应后不重复 |
+| `research-library.cjs`「round 2 P1-06」 | P1-06 | 链式合并保留两个 DOI |
+| `NotebookRunHistoryTests`（云端） | P1-07 | 一次运行保存 40 次、两次运行、旧客户端、库大小、备份恢复 |
+| `research-notebook.cjs`「round 2 P1-07」 | P1-07 | 真实 Pyodide 长运行、刷新、507 时不重试、导出、重试保存 |
+| `LargeLibraryBackupTests`（云端，3 项） | P1-08 | 64 MiB 配额备份 56 MiB 并校验 SHA-256；配置校验；小备份仍为单文件 |
+| `research-service.test.mjs` | P1-08 | 经真实宿主完成分卷导出和恢复；无效配置拒绝启动 |
+| `research-backup-volumes.cjs` | P1-08 | 浏览器备份 60 MiB 共 2 卷，在空白 Omni 恢复 |
+| Quiz `research-limits.test.mjs` | P1-08 | 路由限制与后端限制一致；配置校验 |
+| `research-pdf-rotation.cjs` | P2-01 | 7 种页面：重新打开 PDF 比较坐标，并按像素检查渲染位置 |
+| `research-pen-pointers.cjs` | P2-02 | 评审给出的场景、失去捕获、先落手掌、鼠标、刷新后保留 |
+
+### 第二轮：先失败再修复
+
+基线是第一轮代码 Omni `ce77293`：在 `Omni-r1` worktree 中放入新测试运行。
+
+| 问题 | 基线结果 | 修复后 |
+| --- | --- | --- |
+| P0-01 | 旧库 items 和 export 都返回 507。4d27706 本身返回 200 | 200 / 200 |
+| P1-01 | 手写页和 PDF 都只剩 2 笔，应为 3 笔 | 3 笔 |
+| P1-02 | 关闭重定基做对照：手写页剩 4 笔，应为 5 笔；PDF 剩 1 笔，应为 2 笔 | 通过 |
+| P1-03 | 笔记和文档：B 的草稿被删；Notebook 没有冲突栏 | 3/3 |
+| P1-04 | B 的 PNG 返回 404 | 200 |
+| P1-05 | 丢失文献的响应后出现 2 篇文献。丢失附件响应的用例在旧代码上也通过 | 1 篇 |
+| P1-06 | 只剩一个 DOI | 两个 DOI 都在 |
+| P1-07 | 云端第 18 次保存返回 507。浏览器用例在旧代码上超时，原因没有单独分析 | 通过 |
+| P1-08 | 64 MiB 配额、4 个 14 MiB 文件，export 返回 413 | 2 卷，SHA-256 一致 |
+| P2-01 | `/Rotate 90` 高亮导出到 `[100,672,200,692]`，应为 `[100,100,120,200]` | 7 页都正确 |
+| P2-02 | x 为 `[10,20,300]`（按比例显示为 `[1,2,30]`）。为此基线临时修正了合成事件下合并事件列表为空的问题，测试后已撤销 | `[10,20,30]` |
+
+### 五层持久化检查
+
+| 层级 | 怎样检查 |
+| --- | --- |
+| 界面 | 保存状态、提示栏、toast |
+| 重新读取后端 | 每项用例都直接请求 `/api/research/...` |
+| 刷新后 | drafts、ink-merge、notebook、pen-pointers |
+| 重新登录 / 子进程重开 | 云端 `child=True` 在新进程中读取；旧库升级后重开 |
+| 空白环境恢复 | 云端恢复到账号 B；浏览器在第二个 Omni 进程中恢复分卷 |
+
+## 第一轮结果（Omni bd5a3dd，Quiz b7cad1a）
 
 | 套件 | 结果 |
 | --- | --- |
@@ -100,7 +160,9 @@ PATH=<venv>/bin:$PATH OMNI=../Omni node --test --test-concurrency=1 tests/browse
 
 ## 未自动化 / 未覆盖
 
-- iPad + Apple Pencil 实机的压感、掌托防误触，以及系统共享到 Goodnotes。
+- iPad + Apple Pencil 实机的压感、掌托防误触、手掌和笔的 pointerId 切换（P2-02，只用合成事件验证），以及系统共享到 Goodnotes。
+- Linux 256 MiB 地址空间上限下的分卷备份内存峰值。macOS 上实测峰值 RSS 约 108 MiB。
+- 真实填满云端配额后的 Notebook 界面：浏览器用 `page.route` 模拟 507，真实配额由云端 Python 测试覆盖。
 - 线上环境复验：需要发布授权。
 - 内核崩溃恢复。崩溃很难稳定触发。
 - 超过 100 MB 的 PDF 和上千篇文献的性能。
