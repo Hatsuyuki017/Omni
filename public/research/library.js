@@ -774,7 +774,7 @@ export function infoView(root, paper, editing) {
         <section class="panel"><header class="panel__head"><h4 class="panel__title">${t('导出与备份', 'Export & backup')}</h4></header>
           <div class="row">
             <button class="btn btn--sm" data-act="bib">BibTeX</button>
-            <a class="btn btn--sm" href="api/research/export?id=${paper.id}" download>${t('备份此文献 (.zip)', 'Back up this paper (.zip)')}</a>
+            <a class="btn btn--sm" href="api/research/export?id=${paper.id}" download="${esc(R.safeName(paper.title))}.zip">${t('备份此文献 (.zip)', 'Back up this paper (.zip)')}</a>
             <button class="btn btn--sm btn--danger" data-act="trash">${t('移到回收站', 'Move to trash')}</button>
           </div></section>
       </aside>

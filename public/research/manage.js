@@ -62,7 +62,7 @@ export async function manageView(root) {
     <section class="panel"><header class="panel__head"><h4 class="panel__title">${t('备份与恢复', 'Backup and restore')}</h4></header>
       <p>${t('备份包含文献、附件原文件、标注、笔记、手写、Notebook 和阅读位置。恢复时保留原有标识符，链接和页码引用继续有效。',
         'A backup holds papers, original files, annotations, notes, ink, notebooks and reading positions. Restoring keeps the IDs, so links and page references keep working.')}</p>
-      <div class="row"><a class="btn btn--solid" href="api/research/export" download>${t('备份整个科研库 (.zip)', 'Back up the whole library (.zip)')}</a>
+      <div class="row"><a class="btn btn--solid" href="api/research/export" download="omni-research-library.zip">${t('备份整个科研库 (.zip)', 'Back up the whole library (.zip)')}</a>
         <button class="btn" data-act="restore">${t('从备份恢复', 'Restore from backup')}</button></div>
       <p class="panel__note">${t('单篇文献的备份在文献信息页。资料只保存在这台 Mac，本机私人文件不会自动上传。', 'Per-paper backups are on each paper’s details page. Data stays on this Mac; nothing private is uploaded automatically.')}</p>
     </section>
