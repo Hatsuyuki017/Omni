@@ -4,8 +4,8 @@
 import * as R from './api.js';
 import { t, esc, el, toast, errorText, splitter, fullscreen, dialog } from './ui.js';
 import { open, pdfjs, pageText } from './pdf.js';
-import { InkLayer, inkToolbar, tools } from './ink.js';
-import { mountEditor, createNote } from './editor.js';
+import { InkLayer, inkToolbar, tools, resolveInkConflict } from './ink.js';
+import { mountEditor, createNote, paperNotes } from './editor.js';
 import { roleLabel } from './library.js';
 
 const COLORS = { yellow: 'rgba(255, 214, 10, .42)', green: 'rgba(76, 175, 80, .35)', blue: 'rgba(66, 133, 244, .32)',
@@ -47,7 +47,8 @@ class PdfPane {
     this.base = first.getViewport({ scale: 1 });
     const fit = Math.min(1.6, Math.max(0.4, (this.scroller.clientWidth - 36) / this.base.width));
     // A zoom saved on a larger screen would overflow a phone: fit the width there.
-    if (!this.scale || (this.scroller.clientWidth < 700 && this.scale > fit)) this.scale = fit;
+    // Judge by the screen, not by the PDF pane: a narrow split pane on a desktop keeps the user's zoom.
+    if (!this.scale || (matchMedia('(max-width: 860px)').matches && this.scale > fit)) this.scale = fit;
     this.scroller.innerHTML = '';
     for (let n = 1; n <= this.doc.numPages; n++) {
       const page = el(`<div class="rs-page" data-page="${n}" aria-label="${t('第 ' + n + ' 页', 'Page ' + n)}">
@@ -399,7 +400,16 @@ export async function readerView(root, paper, attachmentId, extra = []) {
         pane.inkItem = await R.create('ink', { title: t('PDF 笔迹 · ', 'PDF ink · ') + (attachment.body.name || ''), parent: paper.id,
           body: { mode: 'pdf', attachment: attachment.id, pages: {}, links: [attachment.id] } });
       }
-      inkSaver = R.autosaver(pane.inkItem, { delay: 800, onStatus: s => { if (s === 'conflict') toast(t('笔迹在其他窗口中已修改，请刷新。', 'Ink changed in another window. Reload.'), true); } });
+      inkSaver = R.autosaver(pane.inkItem, { delay: 800, onStatus: s => {
+        if (s !== 'conflict') return;
+        setTimeout(() => resolveInkConflict(inkSaver, merged => {
+          pane.inkItem = { ...pane.inkItem, body: merged };
+          for (const [n, layer] of pane.inkLayers) {
+            layer.strokes = (merged.pages[n] || []).map(x => ({ ...x, points: x.points.map(p => [...p]) }));
+            layer.render();
+          }
+        }).catch(error => toast(errorText(error), true)));
+      } });
     }
     const pages = { ...inkSaver.current.body.pages, [page]: strokes };
     if (!strokes.length) delete pages[page];
@@ -617,10 +627,13 @@ export async function readerView(root, paper, attachmentId, extra = []) {
   async function showNote(id) {
     await editor?.leave?.();
     editor = null;
-    const notes = R.children(paper.id, 'note').sort((a, b) => b.updated - a.updated);
+    const all = paperNotes(paper.id), notes = all.filter(n => n.kind === 'note'), docs = all.filter(n => n.kind === 'doc');
+    const option = n => `<option value="${n.id}" ${n.id === id ? 'selected' : ''}>${esc(n.title || t('未命名', 'Untitled'))}</option>`;
     notesPane.innerHTML = `<header class="rs-notes-head">
-      <select data-note aria-label="${t('选择笔记', 'Choose a note')}">${notes.map(n => `<option value="${n.id}" ${n.id === id ? 'selected' : ''}>${esc(n.title || t('未命名笔记', 'Untitled note'))}</option>`).join('')}
-        ${notes.length ? '' : `<option value="">${t('（还没有笔记）', '(no notes yet)')}</option>`}</select>
+      <select data-note aria-label="${t('选择笔记', 'Choose a note')}">
+        ${notes.length ? `<optgroup label="${t('阅读笔记', 'Reading notes')}">${notes.map(option).join('')}</optgroup>` : ''}
+        ${docs.length ? `<optgroup label="${t('关联的 Markdown 文档', 'Linked Markdown documents')}">${docs.map(option).join('')}</optgroup>` : ''}
+        ${all.length ? '' : `<option value="">${t('（还没有笔记）', '(no notes yet)')}</option>`}</select>
       <button class="btn btn--sm" data-new-note>${t('新建笔记', 'New note')}</button></header><div class="rs-notes-body"></div>`;
     notesPane.querySelector('[data-note]').addEventListener('change', e => e.target.value && showNote(e.target.value));
     notesPane.querySelector('[data-new-note]').addEventListener('click', async () => {
@@ -634,7 +647,7 @@ export async function readerView(root, paper, attachmentId, extra = []) {
     }
     editor = await mountEditor(host, id, { compact: true, paperId: paper.id });
   }
-  const recent = R.children(paper.id, 'note').sort((a, b) => b.updated - a.updated)[0];
+  const recent = paperNotes(paper.id)[0];
   await showNote(recent?.id);
   view.dataset.ready = '1';
 
