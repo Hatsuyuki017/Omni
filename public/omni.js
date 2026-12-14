@@ -3,7 +3,8 @@ import { initAppearance, setAppearance, changeAppearanceLanguage, trackFrame, ch
 import { initialData, overview, selectDay, meter, setLedger, readLedger } from './overview.js';
 import { learning, loadNotes } from './records.js';
 import { account, login, readMail } from './account.js';
-import { user, openSession, saveAppearance, watchSession, warning } from './session.js';
+import { user, api, openSession, saveAppearance, watchSession, warning } from './session.js';
+import { createHomepage } from './homepage.js';
 import { listPosts } from './blog.js';
 
 const tabs = [
@@ -18,15 +19,16 @@ const tabs = [
 const roman = ['i','ii','iii','iv','v','vi','vii','viii'];
 const frames = new Map();
 let active, routeVersion = 0, lastQuiz = '#home', category;
-let measured, notesReady, dataReady;
+let measured, notesReady, dataReady, homepage;
 
 function navigation() {
   document.documentElement.lang = t('zh-CN','en');
   $('skip').textContent = t('跳到正文','Skip to content');
   $('nav').innerHTML = tabs.map(([key,zh,en],i) => `
-    <a class="nav__item" href="#/${key}" data-tab="${key}">
+    <a class="nav__item" href="#/${key}" data-tab="${key}" ${key === 'profile' ? 'data-homepage-link' : ''}>
       <span class="nav__idx">${roman[i]}</span><span class="nav__label">${t(zh,en)}</span>
     </a>`).join('');
+  homepage?.links();
   for (const button of document.querySelectorAll('[data-lang]')) {
     button.setAttribute('aria-pressed', button.dataset.lang === QL.lang);
   }
@@ -164,8 +166,10 @@ async function route() {
   $('heading').hidden = true;
   meter();
 
-  if (active === 'account') return account(parts[1]);
-  if (active === 'profile') return showFrame('profile','apps/profile/index.html',t('个人主页','Homepage'));
+  if (active === 'account' || active === 'profile') {
+    account(parts[1], active === 'profile');
+    return homepage?.mount();
+  }
   if (active === 'calendar') return openCalendar(parts);
   if (active === 'quiz' || active === 'palette') return openQuiz(parts);
   if (active === 'fonts') return fonts();
@@ -232,7 +236,12 @@ async function start() {
   }
   if (user) {
     tabs.push(['account','账户','Account']);
-    if (!user.owner) document.querySelector('.spine__sub').textContent = user.username;
+    document.querySelector('.spine__sub').textContent = user.username;
+    homepage = createHomepage({
+      t, uid: () => user.id, route: '#/profile',
+      read: () => api('homepage'),
+      write: async (url, version) => (await api('homepage', 'PUT', {url, version})).version
+    });
   }
   const initial = session.appearance || (user?.protected ? {} : null);
   let current = initAppearance(initial, next => {

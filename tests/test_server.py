@@ -21,6 +21,10 @@ class ServerTests(unittest.TestCase):
         (public / "app").mkdir(parents=True)
         (public / "index.html").write_text("home")
         (public / "app/index.html").write_text("app")
+        (public / "apps/profile/assets").mkdir(parents=True)
+        (public / "apps/profile/index.html").write_text("old homepage")
+        (public / "apps/profile/assets/portrait.jpg").write_bytes(b"old photo")
+        (public / "old-profile").symlink_to(public / "apps/profile")
         (public / ".env").write_text("secret")
         (public / "alias").symlink_to(public / ".env")
         (public / "loop").symlink_to(public / "loop")
@@ -82,6 +86,14 @@ class ServerTests(unittest.TestCase):
             self.assertEqual(self.request(path, Origin="https://example.com")[0], 403)
         self.assertEqual(self.request(method="PUT", Origin="null")[0], 403)
         self.assertNotIn("Access-Control-Allow-Origin", self.request()[2])
+
+    def test_legacy_profile_files_are_never_served(self):
+        for path in ("/apps/profile", "/apps/profile/", "/apps/profile/index.html",
+                     "/apps/profile/assets/portrait.jpg", "/apps/%70rofile/index.html?lang=en",
+                     "/apps%2Fprofile/assets/portrait.jpg", "/APPS/Profile/index.html", "/old-profile/"):
+            with self.subTest(path=path):
+                self.assertEqual(self.request(path)[0], 404)
+                self.assertEqual(self.request(path, "HEAD", **{"Sec-Fetch-Dest": "document"})[0], 404)
 
     def test_roundtrip(self):
         status, body, headers = self.request()

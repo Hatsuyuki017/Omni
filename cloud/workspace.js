@@ -4,15 +4,29 @@
   const $=id=>document.getElementById(id), h=QL.esc;
   const tr=(zh,en)=>QL.lang==='en'?en:zh;
   const kinds=['calendar','blog','conference'];
-  let identity,request,ask,generation=0,selection;
+  let identity,request,ask,generation=0,selection,homepage;
   const books=new Map();
   const labels={
-    zh:{'app.tagline':'学习与记录','nav.overview':'总览','nav.calendar':'日历','nav.learning':'学习记录','nav.account':'我的账户','nav.home':'刷题平台'},
-    en:{'app.tagline':'Study & reflection','nav.overview':'Overview','nav.calendar':'Calendar','nav.learning':'Learning log','nav.account':'My account','nav.home':'Practice'}
+    zh:{'app.tagline':'学习与记录','nav.overview':'总览','nav.profile':'个人主页','nav.calendar':'日历','nav.learning':'学习记录','nav.account':'我的账户','nav.home':'刷题平台'},
+    en:{'app.tagline':'Study & reflection','nav.overview':'Overview','nav.profile':'Homepage','nav.calendar':'Calendar','nav.learning':'Learning log','nav.account':'My account','nav.home':'Practice'}
   };
   for (const lang of ['zh','en']) Object.assign(QL.langs[lang].dict,labels[lang]);
 
   /* BLOG_EDITOR */
+  /* HOMEPAGE */
+
+  function setupHomepage() {
+    return createHomepage({
+      t:tr, uid:()=>identity()?.uid, route:'#profile',
+      async read() {
+        const {revision,data}=await request('homepage');
+        return {version:revision,url:data?.url||''};
+      },
+      async write(url,revision) {
+        return (await request('homepage',{revision,data:{url}})).revision;
+      }
+    });
+  }
 
   const pending=()=>[...books.values()].filter(item=>item.dirty);
   function showStatus() {
@@ -305,10 +319,11 @@
 
   function stage(name) {
     const me=identity();
-    const sub=name==='overview'?fmtDate(new Date(),{dateStyle:'full'}):name==='calendar'?
+    const sub=name==='profile'?me.username:name==='overview'?fmtDate(new Date(),{dateStyle:'full'}):name==='calendar'?
       tr('日程、热力图与时间统计','Schedule, heatmap and time reports'):tr('随笔与会议笔记','Blog and conference notes');
     return {title:QL.t('nav.'+name),sub:h(sub),
       right:`<span id="omniSync" role="status" class="panel__note"></span>`+
+        (me && name!=='profile'?`<a class="btn" data-homepage-link href="#profile">${QL.t('nav.profile')}</a>`:'')+
         link('#account',me?me.username:tr('登录 / 注册','Sign in / Register'),me?'btn':'btn btn--solid'),
       body:`<div id="omniContent" class="pad stack"><p class="account-note">${tr('正在读取…','Loading…')}</p></div>`};
   }
@@ -359,7 +374,7 @@
        <p class="account-note">${h(QL.ui.semester==='private'?tr('私有题库','Private banks'):tr('公共题库','Public banks'))} · ${courses.length}${tr(' 门课程',' courses')} · ${summary.total}${tr(' 道题',' questions')}</p>
        <div class="row">${link('#quiz',tr('本轮作答','Current round'),'btn btn--sm')+link('#wrong',tr('复习错题','Mistakes'),'btn btn--sm')+link('#stats',tr('统计','Stats'),'btn btn--sm')}</div></section>
      </div>
-     <div class="row om-links">${outside('https://jzshang.dev/',tr('学术主页','Academic profile'))}${outside('https://outlook.office.com/mail/','Outlook')}${link('/#home','Quiz Ledger ↗','linkbtn')}
+     <div class="row om-links">${outside('https://outlook.office.com/mail/','Outlook')}${link('/#home','Quiz Ledger ↗','linkbtn')}
      <span class="account-note">${identity()?tr('日历与学习记录仅自己可见。','Your calendar and writing are private.'):tr('使用 Quiz Ledger 账号登录后，可跨设备同步。','Sign in with Quiz Ledger to sync across devices.')}</span></div>`;
     mountMail(root.querySelector('.om-panels'),true);
     root.onclick=event=>{
@@ -418,6 +433,10 @@
     closeMail();
     if (calendarListener) { removeEventListener('message',calendarListener); calendarListener=null; }
     document.title=QL.t('nav.'+name)+' · Omni';
+    if (identity()) {
+      homepage ||= setupHomepage();
+      homepage.links();
+    }
     if (name==='account') {
       const host=document.querySelector('#view .account');
       if (host) {
@@ -433,11 +452,26 @@
           warning.textContent=message;
           note.after(warning);
         }
-        mountMail(host.querySelector('.panel')||note,false);
+        const anchor=host.querySelector('.panel')||note;
+        mountMail(anchor,false);
+        if (identity()) {
+          const panel=document.createElement('section');
+          panel.className='panel';
+          panel.id='homepage-panel';
+          anchor.after(panel);
+          homepage.mount();
+        }
       }
     }
     const root=$('omniContent');
     if (!root) { showStatus();return; }
+    if (name==='profile') {
+      root.classList.add('account');
+      root.innerHTML='<section class="panel" id="homepage-panel"></section>';
+      homepage.mount();
+      showStatus();
+      return;
+    }
     const kind=paths()[1]==='conference'?'conference':'blog';
     try {
       const items=await Promise.all((name==='overview'?kinds:[name==='calendar'?'calendar':kind]).map(load));
@@ -452,14 +486,14 @@
       root.querySelector('button').onclick=()=>QL.render(true);
     }
   }
-  for (const name of ['overview','calendar','learning']) QL.views[name]=()=>stage(name);
+  for (const name of ['overview','profile','calendar','learning']) QL.views[name]=()=>stage(name);
   QL.omni={
     navigation:['overview','calendar','learning','home','quiz','wrong','stats','history','contribute','palette','fonts','account'],
     connect(getUser,api,confirmAction) {identity=getUser;request=api;ask=confirmAction||((message)=>window.confirm(message));},
     route(hash) {
       if (hash==='/quiz' || hash.startsWith('/quiz/')) return 'home';
       const page=hash.replace(/^\//,'').split('/')[0]||'overview';
-      if (page==='profile') return 'overview';
+      if (page==='profile' && !identity?.()) return 'account';
       return page;
     },
     flush,mounted

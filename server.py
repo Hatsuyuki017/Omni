@@ -182,13 +182,13 @@ class Handler(BaseHTTPRequestHandler):
         except (sqlite3.Error, OSError):
             self.reply({"error": "storage"}, 500)
 
-    def read_body(self):
+    def read_body(self, limit=MAX_BODY):
         if self.headers.get_content_type() != "application/json":
             raise Problem("json_required", 415)
         if "Transfer-Encoding" in self.headers or "Content-Length" not in self.headers:
             raise Problem("size_required", 411)
         size = int(self.headers["Content-Length"])
-        if not 0 < size <= MAX_BODY:
+        if not 0 < size <= limit:
             raise Problem("size_limit", 413)
         body = self.rfile.read(size)
         if len(body) != size:
@@ -228,6 +228,15 @@ class Handler(BaseHTTPRequestHandler):
                     return self.put_ledger(ledger, self.read_body())
             if action == ("GET", "/api/documents"):
                 return self.reply(db.documents(uid))
+            if path == "/api/homepage":
+                if self.headers.get("X-Omni-User") != uid:
+                    raise Problem("signed_out", 401)
+                if method == "GET":
+                    return self.reply(db.get_homepage(uid))
+                if method == "PUT":
+                    data = json.loads(self.read_body(32 * 1024).decode("utf-8"))
+                    return self.reply(db.save_homepage(uid, data))
+                return self.respond(404)
             if action == ("GET", "/api/mail"):
                 return self.reply(mail.summary(uid))
         if method not in ("POST", "PUT"):
@@ -283,8 +292,11 @@ class Handler(BaseHTTPRequestHandler):
         parts = path.strip("/").split("/") if path != "/" else []
         if any(not part or part.startswith(".") for part in parts):
             return self.respond(404)
+        # A previous install may still contain the old shared homepage and its assets.
+        if [part.casefold() for part in parts[:2]] == ["apps", "profile"]:
+            return self.respond(404)
         if self.headers.get("Sec-Fetch-Dest") == "document" and parts[:2] in (
-                ["apps", "calendar"], ["apps", "quiz"], ["apps", "profile"]) and parts[2:] in ([], ["index.html"]):
+                ["apps", "calendar"], ["apps", "quiz"]) and parts[2:] in ([], ["index.html"]):
             self.send_response(302)
             self.send_header("Location", "/#/" + parts[1])
             return self.end_headers()

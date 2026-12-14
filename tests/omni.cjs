@@ -48,15 +48,27 @@ test('real banks, graded progress, palette preview, language and type preference
   assert.deepEqual(errors, []);
 });
 
-test('profile, both learning categories and Markdown drafts', async t => {
+test('a new account has no default homepage and rejects unsafe links on mobile', async t => {
   const {page, errors} = await fixture(t, true);
   await tab(page, 'profile');
-  const profile = page.frameLocator('iframe[name=profile]');
-  await profile.locator('h1').first().waitFor();
-  assert.match(await profile.locator('h1').first().innerText(), /Junzhou/);
-  await profile.locator('#type').click();
-  await page.locator('.fplans .is-on').waitFor();
-  assert.equal(new URL(page.url()).hash, '#/fonts');
+  const input = page.locator('#homepage [name=url]');
+  assert.equal(await input.inputValue(),'');
+  assert.equal(await page.locator('iframe[name=profile], a[href*="/apps/profile/"]').count(),0);
+  assert.equal(await page.locator('#view').evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+  for (const invalid of ['javascript:alert(1)', 'https://user:password@example.org/']) {
+    await input.fill(invalid);
+    await page.locator('#homepage [type=submit]').click();
+    assert.equal(await input.getAttribute('aria-invalid'),'true');
+    assert.match(await page.locator('#homepage [role=status]').innerText(),/https:/);
+    assert.equal(await page.locator('a[data-tab=profile]').getAttribute('href'),'#/profile');
+  }
+  await page.reload();
+  assert.equal(await input.inputValue(),'');
+  assert.deepEqual(errors, []);
+});
+
+test('both learning categories and Markdown drafts', async t => {
+  const {page, errors} = await fixture(t, true);
   await tab(page, 'learning');
   if (existsSync(join(__dirname,'../.upstream/NeurIPS26/index.zh.html'))) {
     const rows = page.locator('.notes-list .read-row');

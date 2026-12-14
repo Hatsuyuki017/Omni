@@ -162,7 +162,15 @@ function mailbox() {
   };
 }
 
-export function account(result) {
+export function account(result, profileOnly = false) {
+  const homepage = '<section class="panel" id="homepage-panel"></section>';
+  if (profileOnly) {
+    heading(t('个人主页','Homepage'), user?.username);
+    $('view').innerHTML = `<div class="pad stack account">${user ? homepage : `<section class="panel stack">
+      <p class="hint">${t('静态预览不保存主页链接。请登录云端 Omni 或启动本机服务。','Sign in to cloud Omni or start the local service to set your homepage.')}</p>
+      <div class="row">${cloudEntry()}</div></section>`}</div>`;
+    return;
+  }
   const locked = user.protected;
   const action = locked ? t('修改密码','Change password') : t('设置密码','Set password');
   heading(t('账户','Account'), user.username + ' · ' + (user.owner ? t('所有者','Owner') : t('成员','Member')),
@@ -170,6 +178,7 @@ export function account(result) {
   $('view').innerHTML = `<div class="pad stack account">
     <div class="row">${cloudEntry()}<span class="panel__note">${t('本机记录不会自动上传。','Local records are not uploaded automatically.')}</span></div>
     ${result ? `<p role="status">${message(result)}</p>` : ''}
+    ${homepage}
     ${locked ? `<section class="panel" id="mailbox"><h3 class="panel__title">Outlook</h3><p class="hint">${t('读取中…','Loading…')}</p></section>` : ''}
     <section class="panel">
       <header class="panel__head"><h3 class="panel__title">${action}</h3><span class="panel__note">${t('本机账户','Local account')}</span></header>

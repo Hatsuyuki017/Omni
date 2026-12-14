@@ -73,11 +73,7 @@ function paint(doc, name) {
   const root = doc.documentElement;
   const win = doc.defaultView;
   if (name === 'quiz' || name === 'calendar') win.omniLang = prefs.lang;
-  if (name === 'profile') {
-    // Homepage derives accessible link, hero and text colours from the seven
-    // pigments. Use its own contrast calculations without saving a second copy.
-    win.omniProfilePalette(palette);
-  } else if (name === 'quiz') {
+  if (name === 'quiz') {
     const quiz = win.QL;
     const different = quiz.store.pref('palette', 'warm') !== prefs.palette;
     if (different) quiz.store.setPref('palette', prefs.palette);
@@ -105,8 +101,7 @@ function paint(doc, name) {
   root.style.colorScheme = palette.dark ? 'dark' : 'light';
   root.dataset.omniFont = font.id;
   root.style.setProperty('--display', font.display);
-  // On Homepage --body is the text COLOUR.
-  root.style.setProperty(name === 'profile' ? '--body-font' : '--body', font.body);
+  root.style.setProperty('--body', font.body);
   root.style.setProperty('--mono', font.mono);
   root.style.setProperty('--display-vf', document.documentElement.style.getPropertyValue('--display-vf'));
   if (name === 'omni') return;
@@ -120,13 +115,12 @@ function paint(doc, name) {
   if (link.href !== font.href) link.href = font.href;
 }
 
-function redirectSettings(doc, name) {
-  if (name === 'profile') doc.getElementById('theme').hidden = true;
-  for (const control of doc.querySelectorAll('#type, #palette-button, #custom')) {
+function redirectSettings(doc) {
+  for (const control of doc.querySelectorAll('#type, #custom')) {
     for (const attr of ['aria-haspopup', 'aria-controls', 'aria-expanded']) control.removeAttribute(attr);
   }
   doc.addEventListener('click', event => {
-    const button = event.target.closest('#type, #palette-button, #custom, [data-view=palette], [data-omni-fonts], [data-act=lang]');
+    const button = event.target.closest('#type, #custom, [data-view=palette], [data-omni-fonts], [data-act=lang]');
     if (!button) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -151,7 +145,7 @@ function bind(doc, name) {
     css.href = new URL('appearance-notes.css', import.meta.url).href;
     doc.head.append(css);
   }
-  redirectSettings(doc, name);
+  redirectSettings(doc);
   const root = doc.documentElement;
   const observer = new MutationObserver(() => {
     if (doc.defaultView?.document !== doc) return;
@@ -182,13 +176,12 @@ export function trackFrame(frame, name) {
     const doc = frame.contentDocument;
     if (!doc || doc.URL === 'about:blank' || documents.has(doc)) return;
     if ((name === 'quiz' || name === 'calendar') && !doc.defaultView.omniReady) return;
-    if (name === 'profile' && (!doc.defaultView.omniProfilePalette || !doc.defaultView.syncTheme)) return;
     bind(doc, name);
     if (name === 'neurips') {
       doc.defaultView.addEventListener('pagehide', () => discover(doc), { once: true });
     }
   }
-  // A portrait or a slide may take much longer than the HTML. Subscribe to
+  // A slide may take much longer than the HTML. Subscribe to
   // DOMContentLoaded as soon as the new document replaces its predecessor.
   function discover(previous) {
     requestAnimationFrame(() => {
@@ -201,7 +194,7 @@ export function trackFrame(frame, name) {
   }
   frame.addEventListener('omni-ready', ready);
   frame.addEventListener('load', ready);
-  if (name === 'profile' || name === 'neurips') discover();
+  if (name === 'neurips') discover();
   else if (frame.contentDocument?.readyState === 'complete') ready();
 }
 

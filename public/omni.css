@@ -4,6 +4,8 @@ body:has(.project:not([hidden]))::after { display:none; }
 .project { flex:1; width:100%; min-width:0; min-height:0; border:0; background:var(--surface); }
 .spine__foot [aria-pressed=true] { color:var(--ink); border-bottom-color:var(--accent); }
 .nav__label { white-space:nowrap; }
+[data-homepage-link][target="_blank"] .nav__label::after { content:" ↗"; }
+.spine__sub { overflow-wrap:anywhere; }
 #actions:empty { display:none; }
 #view > .pad { margin:0; }
 .tiles a:hover, .read-row:hover, .day:hover { background:var(--surface-2); }

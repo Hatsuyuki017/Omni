@@ -25,8 +25,7 @@ async function check(page, name) {
       return {
         palette: el.dataset.palette, scheme: style.colorScheme, font: el.dataset.omniFont,
         colors: ['bg','ink','a','b','c','d','e'].map(key => value('p-' + key)),
-        display: value('display'), mono: value('mono'),
-        body: value(d === doc && name === 'profile' ? 'body-font' : 'body')
+        display: value('display'), mono: value('mono'), body: value('body')
       };
     }
     return { outer: read(document), inner: read(doc) };
@@ -43,12 +42,9 @@ test('one palette and font plan reach hidden tabs, future tabs and reloaded cale
     }
   });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await tab(page, 'profile');
-  const profile = project(page, 'profile');
-  await profile.locator('html[data-omni-font]').waitFor();
-  await profile.locator('#type').click();
+  await tab(page, 'fonts');
   await page.locator('[data-font=hei]').click();
-  await check(page, 'profile');
+  await page.locator('html[data-omni-font=hei]').waitFor();
   await tab(page, 'calendar');
   const calendar = project(page, 'calendar');
   await calendar.locator('html[data-omni-font=hei]').waitFor();
@@ -57,7 +53,7 @@ test('one palette and font plan reach hidden tabs, future tabs and reloaded cale
   await calendar.locator('#fNote').fill('draft');
   await choosePalette(page, 'the-matrix');
   await page.locator('html[data-paper=dark]').waitFor();
-  for (const name of ['profile', 'calendar', 'quiz']) await check(page, name);
+  for (const name of ['calendar', 'quiz']) await check(page, name);
   assert.ok(!existsSync(file), 'Appearance must not create or overwrite the calendar');
   await tab(page, 'calendar');
   assert.equal(await calendar.locator('#fNote').inputValue(), 'draft');
@@ -68,11 +64,11 @@ test('one palette and font plan reach hidden tabs, future tabs and reloaded cale
   await page.locator('[data-lang=en]').click();
   await page.locator('[data-font=didone]').click();
   await page.locator('html[data-omni-font=didone]').waitFor();
-  for (const name of ['profile', 'calendar', 'quiz']) await check(page, name);
+  for (const name of ['calendar', 'quiz']) await check(page, name);
   await page.locator('[data-lang=zh]').click();
   await page.locator('[data-font=kai].is-on').waitFor();
-  await tab(page, 'profile');
-  await profile.locator('#palette-button').click();
+  await tab(page, 'calendar');
+  await calendar.locator('[data-view=palette]').click();
   await project(page, 'quiz').locator('#palSearch').waitFor();
   await choosePalette(page, 'turing');
   await tab(page, 'calendar');

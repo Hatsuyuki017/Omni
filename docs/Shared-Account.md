@@ -10,12 +10,13 @@
 - 共用 Render 实例、1 GB 持久盘及其中的 `ledger.sqlite`。沿用 `users`、`sessions`、`practice`、题库和审核表。同一账户的刷题记录无需复制或迁移。
 - 新表 `omni_documents` 的主键为 `(uid, kind)`，外键指向同库的 `users.uid`。内容使用现有数据密钥加密，认证上下文包含 UID、类别和版本。删除共享账号会级联删除该 UID 的 Omni 文档。请先分别导出日历、随笔、会议笔记和练习记录。Quiz 的清空练习操作只处理练习数据。
 - 服务按当前会话确定 UID。普通用户和站长均只能读取自己的 Omni 文档。原题库的站长审核权限与 Omni 私人内容分开。未登录时，日历和学习记录只供当前页面临时体验，登录或刷新前请导出。
-- 线上 API 为同源 `GET` 和 `POST /api/omni/{calendar|blog|conference}`。两种请求都需当前会话和匹配的 `X-Quiz-Uid`。写入还需同源 Origin 和 JSON 正文，包含读取时取得的 `revision` 和完整的 `data`。数据没创建时版本为 0。版本过期返回 409，先导出未同步内容，再刷新核对。不会自动覆盖另一设备的修改。
+- 线上 API 为同源 `GET` 和 `POST /api/omni/{calendar|blog|conference|homepage}`。两种请求都需当前会话和匹配的 `X-Quiz-Uid`。写入还需同源 Origin 和 JSON 正文，包含读取时取得的 `revision` 和完整的 `data`。数据没创建时版本为 0。版本过期返回 409，先导出未同步内容，再刷新核对。不会自动覆盖另一设备的修改。
+- 可选主页链接按 UID 加密保存在 `omni_homepages` 中，计入共享容量，注销账号时级联删除。此链接只供本人使用。保存时 `data` 仅含 `url`，接受最长 2048 个字符的 HTTP 或 HTTPS 网址，空字符串表示清除。
 - 每位用户的日历、随笔、会议笔记分别以 2 MiB、2 MiB、1 MiB 的 JSON 为上限。全部 Omni 文档的密文总上限为 128 MiB。按需使用，未预占磁盘，未购买新资源。SQLite 索引、事务日志、题库及备份另占空间，运维时需要检查可用容量。
 
 ## 云端与本机
 
-云端使用 Quiz Ledger 的布局、主题、字体、语言、导航和账户表单。学习日历沿用 Omni 编辑器，使用浏览器隔离框架，不直接接触账号会话。学习随笔与会议笔记各自提供 Markdown、公式、草稿和导入导出。学术主页提供外部入口。Outlook 通过 [Microsoft Graph 授权](Outlook.md)提供每个账户独立的邮件摘要。
+云端使用 Quiz Ledger 的布局、主题、字体、语言、导航和账户表单。学习日历沿用 Omni 编辑器，使用浏览器隔离框架，不直接接触账号会话。学习随笔与会议笔记各自提供 Markdown、公式、草稿和导入导出。「个人主页」打开当前账号保存的外部网址，尚未设置时显示填写入口。Outlook 通过 [Microsoft Graph 授权](Outlook.md)提供每个账户独立的邮件摘要。
 
 ### 邮件摘要
 

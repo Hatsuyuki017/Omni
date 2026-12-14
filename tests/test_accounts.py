@@ -98,7 +98,7 @@ class AccountTests(unittest.TestCase):
         updated = self.sign_in({"current": OWNER_PASSWORD, "password": new_password}, "/api/password", owner)
         for stale in (owner, sibling, ""):
             self.assertIsNone(self.session(stale)["user"])
-            for route in ("/api/ledger", "/api/documents", "/api/mail"):
+            for route in ("/api/ledger", "/api/documents", "/api/mail", "/api/homepage"):
                 self.request(route, stale, expect=401)
         self.request("/api/login", data=login, expect=401)
         other = self.sign_in({**login, "password": new_password})
@@ -121,12 +121,60 @@ class AccountTests(unittest.TestCase):
         # The active cookie changed in another tab. Reads and writes from
         # the previous account's UI must fail before it touches this account.
         for cookie, previous in ((member, "owner"), (owner, uid)):
-            for path in ("/api/ledger", "/api/documents", "/api/mail"):
+            for path in ("/api/ledger", "/api/documents", "/api/mail", "/api/homepage"):
                 self.request(path, cookie, uid=previous, expect=401)
-            for path in ("/api/ledger", "/api/documents", "/api/appearance"):
+            for path in ("/api/ledger", "/api/documents", "/api/appearance", "/api/homepage"):
                 self.request(path, cookie, {}, method="PUT", uid=previous, expect=401)
             self.request("/api/logout", cookie, {}, uid=previous, expect=401)
             self.assertIsNotNone(self.session(cookie)["user"])
+
+    def test_homepage_is_private_and_versioned(self):
+        path = "/api/homepage"
+        empty = {"url": "", "version": 0}
+        initial = {"url": "https://example.org/~me?lang=zh&ref=1#about", "version": 0}
+        self.assertEqual(self.request(path, uid="owner")[0], empty)
+        saved = self.request(path, data=initial, method="PUT", uid="owner")[0]
+        self.assertEqual(saved, {**initial, "version": 1})
+        owner, member = self.pair()
+        uid = self.session(member)["user"]["id"]
+        for cookie, header in (("", "owner"), (owner, None), (member, None), (member, "owner")):
+            self.request(path, cookie, uid=header, expect=401)
+            self.request(path, cookie, initial, method="PUT", uid=header, expect=401)
+        self.assertEqual(self.request(path, owner, uid="owner")[0], saved)
+        self.assertEqual(self.request(path, member, uid=uid)[0], empty)
+        other = {"url": "http://例子.测试:8080/我的主页", "version": 0}
+        self.request(path, member, other, method="PUT", uid=uid)
+        self.assertEqual(self.request(path, member, uid=uid)[0], {**other, "version": 1})
+        self.assertEqual(self.request("/api/documents", member)[0], {})
+        self.request("/api/documents", member, {"homepage": {"body": '"javascript:test"', "version": 1}},
+                     method="PUT", uid=uid, expect=422)
+
+        edit = {"url": "https://[::1]:8443/about", "version": 1}
+        self.assertEqual(self.request(path, owner, edit, method="PUT", uid="owner")[0], {**edit, "version": 2})
+        cleared = self.request(path, owner, {"url": "", "version": 2}, method="PUT", uid="owner")[0]
+        self.assertEqual(cleared, {"url": "", "version": 3})
+        self.assertEqual(self.request(path, owner, edit, method="PUT", uid="owner", expect=409)[0],
+                         {"error": "conflict"})
+        self.assertEqual(self.request(path, owner, uid="owner")[0], cleared)
+        self.assertEqual(self.request(path, self.sign_in(MEMBER), uid=uid)[0], {**other, "version": 1})
+
+    def test_homepage_requires_a_valid_web_url_or_empty_string(self):
+        path = "/api/homepage"
+        invalid = (None, 1, [], "javascript:alert(1)", "data:text/html,hello", "ftp://example.org",
+                   "//example.org", "https:example.org", "https:///example.org", "http://", "https://:80/x",
+                   "https://user:pass@example.org", "https://@example.org", "https://example.org:",
+                   "https://example.org:65536", "https://exa%20mple.org", "https://[::1]junk/",
+                   "https://.example.org", "https://bad-.org", "https://999.1.2.3", "https://example.org/a b",
+                   " https://example.org", "https://example.org\\foo", "https://example.org/\n",
+                   "https://example.org/\x7f", "https://example.org/" + "a" * 2048)
+        bad = [{"url": value, "version": 0} for value in invalid]
+        bad.extend([[], {}, {"url": ""}, {"url": "", "version": False}, {"url": "", "version": -1},
+                    {"url": "", "version": 0, "uid": "other"}])
+        for data in bad:
+            with self.subTest(data=data):
+                self.assertEqual(self.request(path, data=data, uid="owner", method="PUT", expect=422)[0],
+                                 {"error": "invalid_homepage"})
+        self.assertEqual(self.request(path, uid="owner")[0], {"url": "", "version": 0})
 
     def test_ledgers_appearance_and_desktop_files_are_isolated(self):
         owner, member = self.pair()

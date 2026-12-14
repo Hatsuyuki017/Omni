@@ -78,24 +78,122 @@ test('account setup, mail titles, sign-out and isolated member state', async t =
   assert.deepEqual(errors, []);
 });
 
+test('homepage links follow the signed-in account across edits, reloads and removal', async t => {
+  const { page, errors, url } = await fixture(t);
+  const owner = 'https://owner.example/profile?lang=zh&view=bio#about';
+  const member = 'https://reader.example/home';
+  const nav = page.locator('a[data-tab=profile]');
+  const input = page.locator('#homepage [name=url]');
+  const waitForLink = href => page.locator(`a[data-tab=profile][href="${href}"]`).waitFor();
+  const switchAccount = async (username,password,otherTab) => {
+    await tab(page,'account');
+    await page.locator('#logout').click();
+    await page.locator('#login').waitFor();
+    if (otherTab) await otherTab.locator('#login').waitFor();
+    assert.equal(await nav.count(),0);
+    await submit(page,'#login',{username,password});
+    await page.locator('#schedule').waitFor();
+  };
+
+  await tab(page,'account');
+  await submit(page,'#password',{password:ownerPassword,confirm:ownerPassword});
+  await page.locator('#schedule').waitFor();
+  await tab(page,'account');
+  await submit(page,'#member',{username:'reader',password:memberPassword,confirm:memberPassword});
+  await page.locator('#member [role=status]').filter({hasText:'reader'}).waitFor();
+  await submit(page,'#homepage',{url:owner});
+  await waitForLink(owner);
+  await page.reload();
+  await waitForLink(owner);
+  assert.equal(await input.inputValue(),owner);
+  assert.equal(await nav.getAttribute('target'),'_blank');
+  const rel = (await nav.getAttribute('rel')).split(/\s+/);
+  assert.ok(rel.includes('noopener') && rel.includes('noreferrer'));
+  await page.context().route('https://owner.example/**', route => route.fulfill({
+    contentType:'text/html',body:'<title>Example homepage</title>'
+  }));
+  const [popup] = await Promise.all([page.waitForEvent('popup'), nav.click()]);
+  await popup.waitForURL(owner);
+  assert.equal(await popup.evaluate(()=>window.opener===null && !document.referrer),true);
+  await popup.close();
+
+  const otherTab = await page.context().newPage();
+  otherTab.setDefaultTimeout(5000);
+  await otherTab.goto(url+'#/profile');
+  assert.equal(await otherTab.locator('#homepage [name=url]').inputValue(),owner);
+  await switchAccount('reader',memberPassword,otherTab);
+  assert.equal(await otherTab.locator('#homepage [name=url]').inputValue(),'');
+  assert.equal(await otherTab.locator('a[data-tab=profile]').getAttribute('href'),'#/profile');
+  await otherTab.close();
+  await waitForLink('#/profile');
+  assert.equal(await nav.getAttribute('target'),null);
+  await nav.click();
+  assert.equal(await input.inputValue(),'');
+  assert.equal(await page.locator('a[href*="owner.example"], iframe[name=profile]').count(),0);
+  await submit(page,'#homepage',{url:member});
+  await waitForLink(member);
+  await tab(page,'account');
+  await page.locator('#logout').waitFor();
+  assert.equal(await input.inputValue(),member);
+  await submit(page,'#homepage',{url:member+'/updated'});
+  await waitForLink(member+'/updated');
+  await page.goto(url+'#/profile');
+  await page.reload();
+  await waitForLink(member+'/updated');
+  assert.equal(await input.inputValue(),member+'/updated');
+  await page.locator('#homepage [data-clear-homepage]').click();
+  await waitForLink('#/profile');
+  await page.reload();
+  assert.equal(await input.inputValue(),'');
+  assert.equal(await nav.getAttribute('href'),'#/profile');
+  await switchAccount('jzshang',ownerPassword);
+  await waitForLink(owner);
+  assert.deepEqual(errors, []);
+});
+
+test('a failed homepage save after navigation leaves the previous link and a usable form', async t => {
+  const { page, errors } = await fixture(t);
+  const original = 'https://example.org/old';
+  await tab(page,'profile');
+  await submit(page,'#homepage',{url:original});
+  await page.locator('a[data-tab=profile][target="_blank"]').waitFor();
+  let release;
+  const delay = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/homepage',async route => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    await delay;
+    await route.fulfill({status:503,json:{error:'storage'}});
+  });
+  await submit(page,'#homepage',{url:'https://example.org/new'});
+  await tab(page,'account');
+  await page.locator('#password').waitFor();
+  await page.locator('#homepage input:disabled').waitFor();
+  release();
+  await page.locator('#homepage [role=status]').filter({hasText:'未保存'}).waitFor();
+  assert.equal(await page.locator('#homepage input').isEnabled(),true);
+  assert.equal(await page.locator('#homepage input').inputValue(),original);
+  assert.equal(await page.locator('a[data-tab=profile]').getAttribute('href'),original);
+  assert.deepEqual(errors, []);
+});
+
 test('owner choices propagate to other tabs and the desktop file, including legacy migration', async t => {
   const { page, file, errors, url } = await fixture(t);
   await page.locator('#schedule').waitFor();
   const second = await page.context().newPage();
   second.setDefaultTimeout(5000);
-  await second.goto(url+'#/profile');
-  const profile = second.frameLocator('iframe[name=profile]');
-  await profile.locator('html[data-omni-font=song]').waitFor();
+  await second.goto(url+'#/calendar');
+  const calendar = second.frameLocator('iframe[name=calendar]');
+  await calendar.locator('html[data-omni-font=song]').waitFor();
   await tab(page,'fonts');
   await page.locator('[data-font=kai]').click();
-  await profile.locator('html[data-omni-font=kai]').waitFor();
+  await calendar.locator('html[data-omni-font=kai]').waitFor();
   const widget = () => JSON.parse(readFileSync(join(dirname(file),'omni-appearance.json'),'utf8'));
   assert.equal(widget().fonts['zh-Hans'],'kai');
   await tab(page,'palette');
   const picker = page.frameLocator('iframe[name=quiz]');
   await picker.locator('#palSearch').fill('hamlet');
   await picker.locator('[data-preview=hamlet]').click();
-  await profile.locator('html[data-palette=hamlet]').waitFor();
+  await calendar.locator('html[data-palette=hamlet]').waitFor();
   assert.equal(widget().palette,'hamlet');
   await second.close();
   await page.evaluate(()=>localStorage.setItem('omni.blog.v1',JSON.stringify({

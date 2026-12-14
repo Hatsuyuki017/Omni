@@ -34,10 +34,15 @@ def calendar():
 def build(dest):
     dest.mkdir(exist_ok=True, parents=True)
     modules = ['service.mjs', 'outlook.mjs', 'graph.mjs']
-    (dest / 'service.mjs').write_text('\n'.join(read(SRC / name) for name in modules), encoding='utf-8')
+    url_check = read(PUBLIC / 'homepage-url.js')
+    service = '\n'.join(read(SRC / name) for name in modules) + '\n' + url_check
+    (dest / 'service.mjs').write_text(service, encoding='utf-8')
     (dest / 'calendar.html.gz').write_bytes(calendar())
     editor = read(PUBLIC / 'blog.js').replace('export function ', 'function ')
+    homepage = read(PUBLIC / 'homepage.js').replace("import { validHomepageUrl } from './homepage-url.js';", url_check)
     web = read(SRC / 'workspace.js')
+    assert web.count('/* HOMEPAGE */') == 1
+    web = web.replace('/* HOMEPAGE */', homepage.replace('export function ', 'function '))
     assert web.count('/* BLOG_EDITOR */') == 1
     (dest / 'omni.js').write_text(web.replace('/* BLOG_EDITOR */', editor), encoding='utf-8')
     (dest / 'omni.css').write_text(read(PUBLIC / 'blog.css')+'\n'+read(SRC / 'workspace.css'), encoding='utf-8')

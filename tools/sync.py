@@ -8,7 +8,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE, APPS = ROOT / ".upstream", ROOT / "public/apps"
 REVISIONS = {
-    "Homepage": "18fc31a13ff2af383aafab5520baa6386912764c",
     "Stylish-Calendar": "8fb682d6805fbea55bd754835e1ed1d356cede02",
     "Quizzz": "e1d92ab84b15fa173c8a7f36fa3cacfc46605ad3",
     "NeurIPS26": "7b58c1990619680aa42d32bab66fa0fa992151cc",
@@ -53,16 +52,6 @@ def patch(path, *pairs):
 
 
 def web():
-    profile = copy("Homepage", "profile", "assets/fonts", "assets/portrait.jpg", "assets/tuna-figure.png",
-                   "assets/data.js", "assets/fonts.js", "assets/home.js", "assets/style.css",
-                   "assets/palette.css", "assets/palettes.js", "assets/picker.js", "assets/pool.js")
-    # External academic references should open outside the working sheet.
-    patch(profile / "index.html", ("</head>", '<script defer src="../../external.js"></script>\n</head>'))
-    patch(profile / "assets/home.js", ("saved('profile-language') === 'zh' ? 'zh' : 'en'",
-        "saved('profile-language') || saved('omni.lang') || 'zh'"))
-
-    patch(profile / "assets/picker.js", ("  return {localize,toggleMode:",
-          "  window.omniProfilePalette = p => { active = p; dark = p.dark; paint(p, dark); syncTheme(); };\n  return {localize,toggleMode:"))
     calendar = copy("Stylish-Calendar", "calendar", "css", "js")
     quiz = copy("Quizzz", "quiz", "banks", "css", "js", "templates", "vendor", "LICENSE")
     embed = '<script src="../../embed.js"></script>\n</head>'

@@ -3,11 +3,13 @@
 from contextlib import contextmanager
 from hashlib import pbkdf2_hmac, sha256
 from hmac import compare_digest
+from ipaddress import IPv4Address, IPv6Address
 import json
 import re
 import secrets
 import sqlite3
 import time
+from urllib.parse import urlsplit
 
 SESSION_TTL = 7 * 86400
 ITERATIONS = 600_000
@@ -77,6 +79,36 @@ def appearance(value):
         raise Problem("invalid_appearance", 422)
     return {"lang": value["lang"], "palette": palette,
             "fonts": {k: fonts[k] for k in ("zh-Hans", "en")}}
+
+
+def valid_homepage(url):
+    if url == "":
+        return True
+    if (not isinstance(url, str) or len(url) > 2048
+            or re.search(r"[\s\\\x00-\x1f\x7f-\x9f\ud800-\udfff\ufeff]", url)
+            or len(url.encode("utf-16-le")) > 4096):  # Match the browser's maxlength.
+        return False
+    try:
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname or parts.username is not None:
+            return False
+        # Accessing parts.port checks the port range. Also reject malformed IPv6 brackets.
+        port = r":[0-9]+" if parts.port is not None else ""
+        if not re.fullmatch(r"(?:\[[0-9a-fA-F:.]+\]|[^:\[\]]+)" + port, parts.netloc):
+            return False
+        if parts.netloc.startswith("["):
+            IPv6Address(parts.hostname)
+        else:
+            host = parts.hostname.encode("idna").decode("ascii").removesuffix(".")
+            labels = host.split(".")
+            label = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+            if len(host) > 253 or not all(re.fullmatch(label, part) for part in labels):
+                return False
+            if labels[-1].isdigit():
+                IPv4Address(host)
+        return True
+    except ValueError:
+        return False
 
 
 class Database:
@@ -172,17 +204,30 @@ class Database:
             row = db.execute("SELECT body FROM documents WHERE user_id=? AND key='appearance'", (uid,)).fetchone()
             return json.loads(row["body"]) if row else None
 
+    def get_homepage(self, uid):
+        with self.connect() as db:
+            row = db.execute("SELECT body,version FROM documents WHERE user_id=? AND key='homepage'", (uid,)).fetchone()
+            return {"url": json.loads(row["body"]), "version": row["version"]} if row else {"url": "", "version": 0}
+
+    def save_homepage(self, uid, data):
+        if (not isinstance(data, dict) or set(data) != {"url", "version"}
+                or type(data["version"]) is not int or data["version"] < 0 or not valid_homepage(data["url"])):
+            raise Problem("invalid_homepage", 422)
+        item = {"body": json.dumps(data["url"]), "version": data["version"]}
+        versions = self.save(uid, {"homepage": item}, settings=True)
+        return {"url": data["url"], "version": versions["homepage"]}
+
     def documents(self, uid):
         with self.connect() as db:
             return {r["key"]: {"body": r["body"], "version": r["version"]}
-                    for r in db.execute("SELECT * FROM documents WHERE user_id=? AND key!='appearance'", (uid,))}
+                    for r in db.execute("SELECT * FROM documents WHERE user_id=?", (uid,)) if r["key"] in KEYS}
 
     def save(self, uid, changes, *, settings=False):
         """Compare versions as a batch. Retain tombstones to reject stale recreations."""
         versions = {}
         with self.connect(write=True) as db:
             for key, item in changes.items():
-                if not isinstance(item, dict) or key not in ({"appearance"} if settings else KEYS):
+                if not isinstance(item, dict) or key not in ({"appearance", "homepage"} if settings else KEYS):
                     raise Problem("invalid_document", 422)
                 body = item.get("body")
                 if body is not None:
@@ -191,7 +236,7 @@ class Database:
                     json.loads(body)
                 current = db.execute("SELECT version FROM documents WHERE user_id=? AND key=?", (uid, key)).fetchone()
                 version = current["version"] if current else 0
-                if not settings and ("body" not in item or version != item.get("version")):
+                if key != "appearance" and ("body" not in item or version != item.get("version")):
                     raise Problem("conflict", 409)
                 versions[key] = version + 1
                 db.execute("""INSERT OR REPLACE INTO documents(user_id,key,body,version,updated_at)
