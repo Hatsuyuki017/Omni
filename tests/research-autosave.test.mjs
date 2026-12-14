@@ -7,7 +7,8 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const store = new Map();
 globalThis.localStorage = {
   getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)),
-  removeItem: k => store.delete(k), clear: () => store.clear()
+  removeItem: k => store.delete(k), clear: () => store.clear(),
+  get length() { return store.size; }, key: i => [...store.keys()][i] ?? null
 };
 globalThis.window = { omniUser: { id: 'u1' } };
 globalThis.location = { reload() { throw new Error('unexpected reload'); } };
@@ -33,7 +34,7 @@ function server(initial) {
 
 const R = await import('../public/research/api.js');
 const entry = () => ({ id: 'note-autosave', kind: 'note', title: 'T', parent: null, body: { text: 'v1' }, version: 1 });
-const draftKey = 'omni.research.draft.u1.note-autosave';
+const draftKey = 'omni.research.draft.u1.note-autosave#' + R.draftTab;
 
 test('loading the newer version discards the stale edit; leaving does not resubmit it', async () => {
   localStorage.clear(); window.omniUser = { id: 'u1' };
@@ -141,7 +142,8 @@ test('a saver never writes into another account after a switch', async () => {
   assert.equal(s.puts.length, 0, 'no request with the new account');
   assert.equal(statuses.at(-1), 'signed_out');
   assert.equal(JSON.parse(localStorage.getItem(draftKey)).body.text, 'u1 text', 'draft stays with the first account');
-  assert.equal(localStorage.getItem('omni.research.draft.u2.note-autosave'), null);
+  assert.equal(localStorage.getItem('omni.research.draft.u2.note-autosave#' + R.draftTab), null);
+  assert.equal(R.readDraft('note-autosave', 'u2'), null);
   window.omniUser = { id: 'u1' };
 });
 
@@ -172,4 +174,38 @@ test('ink conflicts merge both windows\' strokes instead of dropping either', as
     { pages: [{ bg: 'lined', strokes: [s('o')] }, { bg: 'grid', strokes: [s('p')] }] },
     { pages: [{ bg: 'dots', strokes: [s('t')] }] });
   assert.deepEqual(pages.pages.map(p => [p.bg, p.strokes.map(x => x.id)]), [['dots', ['t', 'o']], ['grid', ['p']]]);
+});
+
+test('P1-03: drafts belong to one window; a save here never removes another window\'s draft', async () => {
+  localStorage.clear(); window.omniUser = { id: 'u1' };
+  const other = 'omni.research.draft.u1.note-autosave#othertab';
+  const s = server(entry());
+  // Another open window (alive) holds an unsaved conflict draft of the same item.
+  localStorage.setItem('omni.research.live.othertab', JSON.stringify({ page: 'x', at: Date.now() }));
+  localStorage.setItem(other, JSON.stringify({ body: { text: 'theirs pending' }, base: 1, at: 5 }));
+  assert.equal(R.readDraft('note-autosave'), null, 'a live window\'s draft is not offered here');
+  const saver = R.autosaver(entry(), { delay: 5 });
+  saver.update({ body: { text: 'mine' } });
+  assert.equal(JSON.parse(localStorage.getItem(draftKey)).body.text, 'mine');
+  await saver.flush();
+  assert.equal(s.item.body.text, 'mine');
+  assert.equal(localStorage.getItem(draftKey), null, 'this window\'s confirmed draft is cleared');
+  assert.equal(JSON.parse(localStorage.getItem(other)).body.text, 'theirs pending', 'the other window\'s draft is kept');
+  // The other window closes: its draft is offered to the next window that opens the item.
+  localStorage.removeItem('omni.research.live.othertab');
+  const found = R.readDraft('note-autosave');
+  assert.equal(found.body.text, 'theirs pending');
+  assert.equal(found.key, other);
+  // Parking moves it out of any window's slot until it is kept or discarded.
+  const parked = R.parkDraft('note-autosave', found);
+  assert.equal(localStorage.getItem(other), null);
+  assert.equal(R.readDraft('note-autosave').key, parked.key);
+  R.clearDraft('note-autosave', undefined, parked.key);
+  assert.equal(R.readDraft('note-autosave'), null);
+  // A draft written by an older Omni (one key per item) is still found.
+  localStorage.setItem('omni.research.draft.u1.note-autosave', JSON.stringify({ body: { text: 'legacy' }, base: 1, at: 1 }));
+  assert.equal(R.readDraft('note-autosave').body.text, 'legacy');
+  // clearDraft refuses a key of another item.
+  R.clearDraft('note-autosave', undefined, 'omni.research.draft.u1.note-other');
+  assert.equal(R.readDraft('note-autosave').key, 'omni.research.draft.u1.note-autosave');
 });

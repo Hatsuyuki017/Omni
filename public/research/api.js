@@ -207,18 +207,83 @@ export async function readFile(sha) {
   return response.arrayBuffer();
 }
 
-// Local drafts survive a failed save, a lost connection or a closed tab. They are
-// keyed by account and item so another account on this browser never sees them.
-const draftKey = (id, user) => 'omni.research.draft.' + (user || uid()) + '.' + id;
+// Local drafts survive a failed save, a lost connection or a closed tab. They are keyed by
+// account, item and browser tab, so another account never sees them and a save in one window
+// never deletes the unsaved draft of another window (P1-03). A tab keeps its ID across reloads
+// (sessionStorage) and marks itself alive in localStorage; a draft whose tab is gone (closed,
+// or crashed and silent for LIVE ms) is offered to whichever window opens the item next.
+const LIVE = 15000;
+const randomId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const PAGE = randomId();
+const liveKey = tab => 'omni.research.live.' + tab;
+const alive = tab => {
+  try {
+    const mark = JSON.parse(localStorage.getItem(liveKey(tab)) || 'null');
+    return !!mark && Math.abs(Date.now() - mark.at) < LIVE;
+  } catch { return false; }
+};
+const TAB = (() => {
+  try {
+    let tab = sessionStorage.getItem('omni.research.tab');
+    const mark = tab && JSON.parse(localStorage.getItem(liveKey(tab)) || 'null');
+    // A duplicated tab copies sessionStorage: it must not share the original tab's drafts.
+    if (!tab || (mark && mark.page !== PAGE && alive(tab))) tab = randomId();
+    sessionStorage.setItem('omni.research.tab', tab);
+    return tab;
+  } catch { return randomId(); }
+})();
+export const draftTab = TAB;
+const beat = () => { try { localStorage.setItem(liveKey(TAB), JSON.stringify({ page: PAGE, at: Date.now() })); } catch { /* storage disabled */ } };
+beat();
+setInterval(beat, LIVE / 3)?.unref?.();
+globalThis.addEventListener?.('pagehide', () => { try { localStorage.removeItem(liveKey(TAB)); } catch { /* storage disabled */ } });
+globalThis.addEventListener?.('pageshow', beat);
+
+const draftPrefix = (id, user) => 'omni.research.draft.' + (user || uid()) + '.' + id;
+const draftKey = (id, user) => draftPrefix(id, user) + '#' + TAB;
 export function saveDraft(id, value, user) {
   try { localStorage.setItem(draftKey(id, user), JSON.stringify({ ...value, at: Date.now() })); return true; }
   catch { return false; }
 }
+// This tab's draft of the item, or else the newest draft left by a tab that is gone (or by an
+// older Omni, which kept one draft per item). Drafts of other open windows are never returned.
+// The result carries `key`, which clearDraft takes to remove exactly that draft.
 export function readDraft(id, user) {
-  try { return JSON.parse(localStorage.getItem(draftKey(id, user))); } catch { return null; }
+  try {
+    const prefix = draftPrefix(id, user), own = draftKey(id, user);
+    const mine = localStorage.getItem(own);
+    if (mine) return { ...JSON.parse(mine), key: own };
+    let best = null;
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key !== prefix && !key?.startsWith(prefix + '#')) continue;
+      const tab = key.slice(prefix.length + 1);
+      if (tab && alive(tab)) continue;
+      const draft = JSON.parse(localStorage.getItem(key));
+      if (draft && (!best || (draft.at || 0) > (best.at || 0))) best = { ...draft, key };
+    }
+    return best;
+  } catch { return null; }
 }
-export function clearDraft(id, user) {
-  try { localStorage.removeItem(draftKey(id, user)); } catch { /* storage disabled */ }
+// Move a draft that the user has not decided about yet out of this tab's slot, so this tab's
+// next edits do not overwrite it. It stays available (to this and any later window) until
+// it is kept as a copy or discarded. Returns the draft with its new key.
+export function parkDraft(id, draft, user) {
+  try {
+    const { key, ...value } = draft;
+    const parked = draftPrefix(id, user) + '#parked-' + randomId();
+    localStorage.setItem(parked, JSON.stringify(value));
+    if (key) clearDraft(id, user, key);
+    return { ...value, key: parked };
+  } catch { return draft; }
+}
+// Without `key`, removes this tab's draft only: a confirmed save or an explicit discard here.
+export function clearDraft(id, user, key) {
+  try {
+    const target = key || draftKey(id, user), prefix = draftPrefix(id, user);
+    if (target !== prefix && !target.startsWith(prefix + '#')) return;
+    localStorage.removeItem(target);
+  } catch { /* storage disabled */ }
 }
 
 // One autosave loop per open document: debounce, retry on network errors, stop on conflicts.
