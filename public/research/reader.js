@@ -4,7 +4,7 @@
 import * as R from './api.js';
 import { t, esc, el, toast, errorText, splitter, fullscreen, dialog } from './ui.js';
 import { open, pdfjs, pageText } from './pdf.js';
-import { InkLayer, inkToolbar, tools, resolveInkConflict } from './ink.js';
+import { InkLayer, inkToolbar, tools, resolveInkConflict, annotatedPdf } from './ink.js';
 import { mountEditor, createNote, paperNotes } from './editor.js';
 import { roleLabel } from './library.js';
 
@@ -330,6 +330,7 @@ export async function readerView(root, paper, attachmentId, extra = []) {
       <span class="spacer"></span>
       <input type="search" data-search placeholder="${t('在 PDF 中搜索', 'Search in PDF')}" aria-label="${t('在 PDF 中搜索', 'Search in PDF')}">
       <button class="rs-tool" data-act="notes" aria-pressed="true" title="${t('笔记分屏', 'Notes pane')}">${t('笔记', 'Notes')}</button>
+      <button class="rs-tool" data-act="export-pdf" title="${t('导出带批注的 PDF（高亮、下划线和笔迹写成标准 PDF 批注，原文件不变）', 'Export a PDF with highlights, underlines and ink as standard annotations; the original is unchanged')}">${t('导出批注版', 'Export annotated')}</button>
       <button class="rs-tool" data-act="focus" title="${t('专注模式', 'Focus mode')}">${t('专注', 'Focus')}</button>
       <button class="rs-tool" data-act="full" title="${t('全屏', 'Full screen')}">⤢</button>
     </div>
@@ -540,6 +541,7 @@ export async function readerView(root, paper, attachmentId, extra = []) {
     }
     if (act === 'focus') document.body.classList.toggle('rs-focus');
     if (act === 'full') fullscreen(view);
+    if (act === 'export-pdf') exportAnnotated(e.target.closest('[data-act]'));
   });
   view.querySelector('[data-file]')?.addEventListener('change', e => { location.hash = `#/research/paper/${paper.id}/read/${e.target.value}`; });
   view.querySelector('.rs-pdf__pages').addEventListener('keydown', e => {
@@ -548,6 +550,19 @@ export async function readerView(root, paper, attachmentId, extra = []) {
     if (e.key === 'ArrowRight') pane.goTo(pane.current().page + 1);
     if (e.key === 'ArrowLeft') pane.goTo(pane.current().page - 1);
   });
+
+  async function exportAnnotated(button) {
+    button.disabled = true;
+    try {
+      await inkSaver?.flush();
+      const ink = (inkSaver?.current || pane.inkItem)?.body?.pages || {};
+      const bytes = await annotatedPdf(await R.readFile(attachment.body.sha256), { ink, marks: pane.annotations.map(a => a.body), colors: COLORS });
+      const name = (attachment.body.name || 'paper.pdf').replace(/\.pdf$/i, '');
+      R.download(R.safeName(name) + t('-批注版', '-annotated') + '.pdf', bytes, 'application/pdf');
+      toast(t('已导出批注版 PDF', 'Exported the annotated PDF'));
+    } catch (error) { toast(errorText(error), true); }
+    finally { button.disabled = false; }
+  }
 
   // ---------- selection actions ----------
   async function annotate(type, color = 'yellow', comment = '') {
