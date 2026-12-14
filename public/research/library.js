@@ -2,7 +2,7 @@
 // each paper's own page with its files, notes, ink and notebooks.
 import * as R from './api.js';
 import { t, esc, el, day, when, size, toast, errorText, dialog, confirmAction, pickFiles, statusLabel } from './ui.js';
-import { parseBibtex, entryToPaper, toBibtex, findDuplicates, normalizeDoi, normalizeArxiv, shortCite, planImport, mergeMetadata } from './bibtex.js';
+import { parseBibtex, entryToPaper, toBibtex, findDuplicates, normalizeDoi, normalizeArxiv, shortCite, planImport, mergeMetadata, identifierConflict } from './bibtex.js';
 
 const FILTER_KEY = 'omni.research.library';
 let filter = (() => {
@@ -347,7 +347,7 @@ export async function importBibtex(text, { project } = {}) {
   const plan = planImport(entries, papers());
   const decisions = await reviewDuplicates(plan);
   if (!decisions) return { added: 0, linked: 0, skipped: 0, failed: 0, errors, cancelled: true };
-  let added = 0, linked = 0, skipped = 0, failed = 0;
+  let added = 0, linked = 0, skipped = 0, failed = 0, separated = 0;
   const made = new Map();
   for (const entry of plan) {
     if (entry.empty) { skipped++; continue; }
@@ -360,12 +360,25 @@ export async function importBibtex(text, { project } = {}) {
     }
     try {
       if (action === 'merge') {
-        const existing = await R.get(target);
-        await R.save({ id: existing.id, kind: existing.kind, parent: existing.parent, version: existing.version,
-          title: existing.title || entry.title, body: mergeMetadata(existing.body, body) });
-        made.set(entry.index, existing.id);
-        linked++;
-      } else {
+        // Re-read the target each time (an earlier entry, another window or device may have
+        // changed it) and check identifiers again: an entry is merged only into a paper whose
+        // DOI and arXiv ID do not contradict it. A chain such as A←B then A←C, where B gave A
+        // a DOI that differs from C's, imports C as its own paper instead (P1-06).
+        let merged = false;
+        for (let attempt = 0; attempt < 3 && !merged; attempt++) {
+          const existing = await R.get(target);
+          if (identifierConflict({ ...existing.body, title: existing.title }, { ...body, title: entry.title })) break;
+          try {
+            await R.save({ id: existing.id, kind: existing.kind, parent: existing.parent, version: existing.version,
+              title: existing.title || entry.title, body: mergeMetadata(existing.body, body) });
+            merged = true;
+          } catch (error) { if (error.code !== 'conflict') throw error; }
+        }
+        if (merged) { made.set(entry.index, target); linked++; continue; }
+        separated++;
+        action = 'keep';
+      }
+      {
         const paper = await R.create('paper', { title: entry.title, body: { ...body, added: Date.now() } });
         made.set(entry.index, paper.id);
         added++;
@@ -375,7 +388,7 @@ export async function importBibtex(text, { project } = {}) {
       errors.push(entry.title + ': ' + errorText(error));
     }
   }
-  return { added, linked, skipped, failed, errors };
+  return { added, linked, skipped, failed, separated, errors };
 }
 
 export async function lookupAndApply(paper, identifier) {
@@ -644,10 +657,12 @@ function withProject(body, projectId) {
 }
 
 async function reportBib(result) {
-  const { added, linked, skipped, errors } = result;
+  const { added, linked, skipped, separated = 0, failed = 0, errors } = result;
   if (result.cancelled) return toast(t('已取消 BibTeX 导入，文库未改动。', 'BibTeX import cancelled; the library is unchanged.'));
-  toast(t(`BibTeX：新增 ${added} 条，合并 ${linked} 条已有文献${skipped ? `，跳过 ${skipped} 条` : ''}${errors.length ? `，${errors.length} 条格式错误` : ''}`,
-    `BibTeX: ${added} added, ${linked} merged into existing${skipped ? `, ${skipped} skipped` : ''}${errors.length ? `, ${errors.length} malformed` : ''}`), errors.length > 0);
+  const malformed = errors.length - failed;
+  toast(t(`BibTeX：新增 ${added} 条，合并 ${linked} 条已有文献${skipped ? `，跳过 ${skipped} 条` : ''}${separated ? `；其中 ${separated} 条因 DOI 或 arXiv 编号与目标不同未合并，已作为独立文献新增` : ''}${failed ? `，${failed} 条保存失败` : ''}${malformed ? `，${malformed} 条格式错误` : ''}`,
+    `BibTeX: ${added} added, ${linked} merged into existing${skipped ? `, ${skipped} skipped` : ''}${separated ? `; ${separated} not merged because their DOI or arXiv ID differs from the target, added as separate papers` : ''}${failed ? `, ${failed} failed to save` : ''}${malformed ? `, ${malformed} malformed` : ''}`), errors.length > 0);
+  return result;
 }
 
 async function editProject(project, parent = null) {

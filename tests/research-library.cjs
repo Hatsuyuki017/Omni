@@ -307,3 +307,37 @@ test('large PDFs upload in resumable chunks: progress, resume after a dropped ch
   assert.equal(await row.locator('a').count(), 2);
   assert.deepEqual(errors, []);
 });
+
+test('round 2 P1-06: "merge all" re-checks identifiers before each merge, no chained merges', { timeout: 90000 }, async t => {
+  const { page, errors } = await fixture(t, false);
+  await tab(page, 'research');
+  await library(page);
+  const bib = tempFile('chain.bib', `
+@article{ex1, title={Example Research Paper}, author={Doe, Jane}, journal={J. Test}, year=2026}
+@article{ex2, title={Example Research Paper}, author={Doe, Jane}, journal={J. Test}, year=2026, doi={10.5555/second}}
+@article{ex3, title={Example Research Paper}, author={Doe, Jane}, journal={J. Test}, year=2026, doi={10.5555/third}}`);
+  await choose(page, 'bib-in', bib);
+  const review = page.locator('dialog.rs-sheet');
+  await review.locator('.rs-dup').first().waitFor();
+  await review.locator('[data-batch="all:merge"]').click();
+  await review.locator('button[value=ok]').click();
+  await review.waitFor({ state: 'detached' });
+  await page.locator('#rs-toast', { hasText: 'BibTeX' }).waitFor();
+  const toastText = await page.locator('#rs-toast').innerText();
+  const papers = (await items(page)).filter(i => i.kind === 'paper');
+  // ex2 is merged into ex1 (ex1 had no DOI); ex3's DOI differs from what ex1 now carries, so it
+  // becomes its own paper. Both DOIs exist, each exactly once.
+  assert.deepEqual(papers.map(p => p.body.doi).sort(), ['10.5555/second', '10.5555/third']);
+  assert.equal(papers.length, 2);
+  assert.match(toastText, /新增 2 条，合并 1 条/);
+  assert.match(toastText, /1 条因 DOI 或 arXiv 编号与目标不同未合并/);
+  for (const doi of ['10.5555/second', '10.5555/third']) {
+    const hits = await api(page, 'search?q=' + encodeURIComponent(doi));
+    assert.equal(hits.filter(h => h.kind === 'paper').length, 1, doi);
+  }
+  // Re-read after a reload: still two papers.
+  await page.reload();
+  await page.locator('.rs-row').nth(1).waitFor();
+  assert.equal(await page.locator('.rs-row').count(), 2);
+  assert.deepEqual(errors, []);
+});

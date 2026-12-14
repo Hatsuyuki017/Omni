@@ -128,3 +128,12 @@ test('planImport also compares entries of the same file and merge only fills bla
     { doi: '10.5555/first', abstract: 'Filled', tags: ['b', 'a'], status: 'unread', venue: 'V' });
   assert.deepEqual(merged, { doi: '10.5555/first', abstract: 'Filled', tags: ['a', 'b'], primary: 'att-1', status: 'read', venue: 'V' });
 });
+
+test('round 2 P1-06: identifierConflict guards every merge', async () => {
+  const { identifierConflict } = await import('../public/research/bibtex.js');
+  assert.equal(identifierConflict({ title: 'X' }, { title: 'X', doi: '10.5555/second' }), null);
+  assert.equal(identifierConflict({ doi: '10.5555/second' }, { doi: 'https://doi.org/10.5555/SECOND' }), null);
+  assert.equal(identifierConflict({ doi: '10.5555/second' }, { doi: '10.5555/third' }), 'doi');
+  assert.equal(identifierConflict({ arxiv: '1706.03762' }, { arxiv: '1706.03763' }), 'arxiv');
+  assert.equal(identifierConflict({ arxiv: '1706.03762v2' }, { arxiv: 'arXiv:1706.03762' }), null);
+});
