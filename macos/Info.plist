@@ -4,8 +4,8 @@
     <key>CFBundleName</key><string>Omni Today</string>
     <key>CFBundleIdentifier</key><string>io.github.hatsuyuki017.omni.today</string>
     <key>CFBundleExecutable</key><string>OmniToday</string>
-    <key>CFBundleVersion</key><string>2</string>
-    <key>CFBundleShortVersionString</key><string>1.1.0</string>
+    <key>CFBundleVersion</key><string>3</string>
+    <key>CFBundleShortVersionString</key><string>1.1.1</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>

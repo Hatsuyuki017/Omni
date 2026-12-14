@@ -49,6 +49,39 @@ test('cloud console accepts a real agent and links its run to the account librar
   assert.ok(project.ok(),await project.text());
   await page.goto(origin+'/omni/#overview');
   await page.locator('#experiment-summary a[href="#experiments"]').first().click();
+  // The research bar must stay mounted even if a list request is still pending.
+  await page.locator('[data-ex=create]').waitFor();
+  const nav = page.locator('.rs-subnav');
+  assert.equal(await nav.locator('a').count(), 8, 'experiment page keeps all research tabs');
+  await page.setViewportSize({width:375, height:812});
+  const original = await nav.elementHandle();
+  const tabs = await nav.locator('a').elementHandles();
+  const selected = async href => {
+    await nav.locator('a[aria-current="page"][href="' + href + '"]').waitFor();
+    assert.equal(await nav.locator('[aria-current]').count(), 1);
+    assert.ok(await nav.evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.equal(await original.evaluate(el => el.isConnected), true);
+    assert.ok((await Promise.all(tabs.map(tab => tab.evaluate(el => el.isConnected)))).every(Boolean));
+  };
+  await selected('#experiments');
+  let unblock;
+  const gate = new Promise(resolve => { unblock=resolve; });
+  const pending = page.waitForRequest('**/api/research/items');
+  await page.route('**/api/research/items', async route => { await gate; await route.continue(); }, {times:1});
+  try {
+    await nav.locator('[href="#/research/library"]').click();
+    await pending;
+    await selected('#/research/library');
+    await nav.locator('[href="#experiments"]').click();
+    await selected('#experiments');
+    await page.locator('[data-ex=create]').waitFor();
+  } finally { unblock(); }
+  await nav.locator('[href="#/research/notes"]').click();
+  await selected('#/research/notes');
+  await page.locator('.rs-stage > *').first().waitFor();
+  await nav.locator('[href="#experiments"]').click();
+  await selected('#experiments');
+  await page.setViewportSize({width:1280, height:720});
   const action=name=>page.locator('[data-ex="'+name+'"]').first().click();
   const modal=page.locator('.ex-shell dialog[open]');
   const save=()=>modal.locator('[type=submit]').click();

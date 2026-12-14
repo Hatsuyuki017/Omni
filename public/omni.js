@@ -7,6 +7,9 @@ import { user, api, openSession, saveAppearance, watchSession, warning } from '.
 import { createHomepage } from './homepage.js';
 import { listPosts } from './blog.js';
 import { experiments, closeExperiments } from './experiment-page.js';
+import { createResearchNavigation } from './research/navigation.js';
+
+const researchNavigation = createResearchNavigation(t, '#/experiments');
 
 const tabs = [
   ['overview', '总览','Overview'],
@@ -179,7 +182,8 @@ async function route() {
       link.scrollIntoView({block:'nearest',inline:'nearest'});
     } else link.removeAttribute('aria-current');
   }
-  if (active !== 'research') researchModule?.leaveResearch();
+  researchNavigation(parts, user?.id);
+  if (active !== 'research') researchModule?.exitResearch();
   $('view').classList.remove('rs-view');
   $('archive-nav')?.remove();
   for (const frame of frames.values()) frame.hidden = true;
@@ -200,16 +204,7 @@ async function route() {
   if (active === 'experiments') return experiments(null, parts[1]);
   if (active === 'research') {
     researchModule = await import('./research/index.js');
-    if (routeVersion !== version) return;
-    await researchModule.research(parts);
-    if (routeVersion !== version || !user) return;
-    const ref = parts[1] === 'library' && parts[2] === 'project' ? parts[3] :
-      ['paper','doc','note','notebook','ink'].includes(parts[1]) ? parts[2] : '';
-    const anchor = document.createElement('a');
-    anchor.href = '#/experiments' + (ref && ref !== 'new' ? '/' + encodeURIComponent(ref) : '');
-    anchor.dataset.tab = 'experiments';
-    anchor.textContent = ref && ref !== 'new' ? t('关联实验','Linked runs') : t('实验监控','Experiments');
-    $('view').querySelector('.rs-subnav .spacer')?.before(anchor);
+    if (routeVersion === version) return researchModule.research(parts);
     return;
   }
   if (active === 'learning') {

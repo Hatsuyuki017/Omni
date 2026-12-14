@@ -71,9 +71,15 @@ test('device → real CLI and SDK → overview, alerts, research links, cost, ex
   const projectPath = await project.getAttribute('href');
 
   await tab('research');
+  const bar = await page.locator('.rs-subnav').elementHandle();
+  await page.locator('.rs-global-search input').fill('unsent search');
   await page.locator('.rs-subnav [href="#/experiments"]').click();
   await page.locator('#nav [data-tab=research][aria-current=page]').waitFor();
   await page.waitForURL(/#\/experiments/);
+  await page.locator('.rs-subnav [href="#/experiments"][aria-current=page]').waitFor();
+  assert.ok(await bar.evaluate(node => node.isConnected));
+  assert.equal(await page.locator('.rs-global-search input').inputValue(), 'unsent search');
+  assert.equal(await page.locator('.rs-subnav a').count(), 8);
   await act('create');
   await fill('name', 'Fixture machine');
   await modal.locator('[name=kind]').selectOption('local');

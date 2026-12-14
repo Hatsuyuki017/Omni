@@ -86,6 +86,9 @@
     if (parent==='customize') $('viewRight').querySelector('a[href="#fonts"],a[href="#palette"]')?.remove();
   }
 
+  /* RESEARCH_NAVIGATION */
+  const researchNavigation=createResearchNavigation(tr,'#experiments');
+
   /* EXPERIMENTS */
   let closeExperiments, researchModule;
   function showExperiments(root,overview) {
@@ -122,18 +125,7 @@
       if (generation!==ticket || !root.isConnected || uid!==identity()?.uid) return;
       window.omniUser={id:uid};
       researchModule=mod;
-      const parts=paths();
-      await mod.research(parts);
-      if (generation!==ticket) return;
-      const nav=document.querySelector('#view .rs-subnav');
-      if (nav && !nav.querySelector('[href="#/experiments"]')) {
-        const ref=parts[1]==='library' && parts[2]==='project'?parts[3]:
-          ['paper','doc','note','notebook','ink'].includes(parts[1])?parts[2]:'';
-        const anchor=document.createElement('a');
-        anchor.href='#experiments'+(ref?'/'+encodeURIComponent(ref):'');
-        anchor.textContent=ref?tr('关联实验','Linked runs'):tr('实验监控','Experiments');
-        nav.querySelector('.spacer')?.before(anchor);
-      }
+      await mod.research(paths());
     } catch {
       if (root.isConnected) root.textContent=tr('此服务器未启用科研资料库。','Research library unavailable on this server.');
     }
@@ -451,7 +443,7 @@
       name==='research'?tr('文献、笔记与实验','Papers, notes and experiments'):name==='profile'?me.username:name==='overview'?fmtDate(new Date(),{dateStyle:'full'}):name==='calendar'?
       tr('日程、热力图与时间统计','Schedule, heatmap and time reports'):tr('随笔与会议笔记','Blog and conference notes');
     return {title:QL.t('nav.'+name),sub:h(sub),
-      right:(name==='research'?link('#experiments',tr('实验监控','Experiments'),'btn'):name==='experiments'?link('#research',tr('科研总览','Research'),'btn'):'')+
+      right:(name==='research' && !me?link('#experiments',tr('实验监控','Experiments'),'btn'):'')+
         `<span id="omniSync" role="status" class="panel__note"></span>`+
         (me && name!=='profile'?`<a class="btn" data-homepage-link href="#profile">${QL.t('nav.profile')}</a>`:'')+
         link('#account',me?me.username:tr('登录 / 注册','Sign in / Register'),me?'btn':'btn btn--solid'),
@@ -563,6 +555,7 @@
   async function mounted(name) {
     const ticket=++generation;
     selectSection(name);
+    researchNavigation(paths(),identity()?.uid);
     closeExperiments?.();
     closeExperiments=null;
     if (name!=='research') {
@@ -609,7 +602,7 @@
       showStatus();
       return;
     }
-    if (name==='research') return showResearch(root,ticket);
+    if (name==='research') { showStatus();return showResearch(root,ticket); }
     if (name==='profile') {
       root.classList.add('account');
       root.innerHTML='<section class="panel" id="homepage-panel"></section>';

@@ -1,4 +1,4 @@
-import { t, heading, $ } from './shared.js';
+import { t, $ } from './shared.js';
 import { user, api } from './session.js';
 import { mountExperiments } from './experiments.js';
 
@@ -16,7 +16,6 @@ export function experiments(summary, filterLink) {
     return;
   }
   if (!summary) {
-    heading(t('实验监控', 'Experiments'), '', '<a class="btn" href="#/research">' + t('科研总览', 'Research') + '</a>');
     $('view').innerHTML = '<div class="pad" id="experiment-page"></div>';
   }
   dispose = mountExperiments(summary || $('experiment-page'), {

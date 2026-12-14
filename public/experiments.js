@@ -102,8 +102,8 @@ export function mountExperiments(root, { t, request, overview, href, research, c
 
   function setupGuide() {
     return `<div class="ex-stack"><p>${t('在实验机的 Python 环境中安装 Agent，登录时粘贴设备令牌。', 'Install the agent in the Python environment on your training machine. Paste the device token at login.')}</p>
-      <p><a class="ex-ref" href="https://github.com/Hatsuyuki017/Omni/releases/tag/v1.1.0" target="_blank" rel="noopener noreferrer">${t('下载 Agent 和 Mac 小组件', 'Download the agent and Mac widget')} ↗</a></p>
-      <pre>python3 -m pip install "https://github.com/Hatsuyuki017/Omni/releases/download/v1.1.0/omni_agent-0.1.0-py3-none-any.whl#sha256=2f289a8f81676e84855d3e02d7365266629087f648d9827826c67d433443310d"
+      <p><a class="ex-ref" href="https://github.com/Hatsuyuki017/Omni/releases/tag/v1.1.1" target="_blank" rel="noopener noreferrer">${t('下载 Agent 和 Mac 小组件', 'Download the agent and Mac widget')} ↗</a></p>
+      <pre>python3 -m pip install "https://github.com/Hatsuyuki017/Omni/releases/download/v1.1.1/omni_agent-0.1.0-py3-none-any.whl#sha256=2f289a8f81676e84855d3e02d7365266629087f648d9827826c67d433443310d"
 omni login --url ${esc(location.origin)}
 omni run --project Demo --name Baseline -- python train.py</pre>
       <p>${t('已有进程可用 omni ps 查找，再用 omni attach PID 跟踪。只有进程信息时，无法推算百分比。', 'Find existing processes with omni ps and track one with omni attach PID. Process data alone cannot measure progress.')}</p>
