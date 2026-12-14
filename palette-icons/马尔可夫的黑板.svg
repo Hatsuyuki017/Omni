@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <title>马尔可夫的黑板</title>
+  <defs><linearGradient id="i-chalk" x2="1" y2="1"><stop offset="0" stop-color="#FFFDF1"/><stop offset=".38" stop-color="#FFF7DF"/><stop offset="1" stop-color="#F8E5BD"/></linearGradient><linearGradient id="i-flat" x2="1" y2="1"><stop offset="0" stop-color="#F59A72"/><stop offset="1" stop-color="#E67E5D"/></linearGradient></defs><g transform="scale(.09375)" stroke="none"><path d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z" fill="url(#i-chalk)"/><circle cx="192.347" cy="63.653" r="22" fill="url(#i-flat)"/></g>
+</svg>
