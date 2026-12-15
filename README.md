@@ -1,8 +1,10 @@
 <h1 align="center">
-  <a href="https://omnii.dev/omni/"><img src="public/icon.svg" alt="Omni" width="62" valign="middle" /></a> Omni
+  <a href="https://omnii.dev/"><img src="public/icon.svg" alt="Omni" width="62" valign="middle" /></a> Omni
 </h1>
 
 <p align="center"><strong>把日程、练习、阅读笔记与实验进度放在同一个工作区。</strong></p>
+
+<h3 align="center"><a href="https://omnii.dev/">访问 Omni 官网 · omnii.dev ↗</a></h3>
 
 <p align="center">
   <a href="https://github.com/Hatsuyuki017/Omni/releases/tag/v1.3.1"><img alt="Omni 1.3.1" src="https://img.shields.io/badge/Omni-1.3.1-006853?style=flat" /></a>
