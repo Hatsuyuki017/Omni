@@ -149,7 +149,7 @@ export function saveAppearance(value) {
 }
 
 export async function flushChanges() {
-  await Promise.all([saveDocuments(),appearanceSaving]);
+  await Promise.all([saveDocuments(),appearanceSaving,window.omniResearchLeaving]);
   if (dirty.size || pendingAppearance) throw Error('storage');
 }
 

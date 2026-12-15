@@ -183,7 +183,8 @@ async function route() {
     } else link.removeAttribute('aria-current');
   }
   researchNavigation(parts, user?.id);
-  if (active !== 'research') researchModule?.exitResearch();
+  // Sign-out and account changes wait for this (session.flushChanges), so research saves first.
+  if (active !== 'research' && researchModule) window.omniResearchLeaving = researchModule.exitResearch();
   $('view').classList.remove('rs-view');
   $('archive-nav')?.remove();
   for (const frame of frames.values()) frame.hidden = true;
