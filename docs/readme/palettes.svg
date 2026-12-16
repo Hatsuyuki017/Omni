@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="128" viewBox="0 0 880 128">
+  <title>Omni · Four palettes</title>
+  <g transform="translate(0 0)">
+    <rect width="208" height="128" rx="14" fill="#103536"/>
+    <g transform="translate(16 13) scale(.15)" color="#FFF7DF">
+      <path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#F59A72" stroke="none" cx="192.347" cy="63.653" r="22"/>
+    </g>
+    <text x="20" y="78" font-size="15" font-weight="600" font-family="system-ui, sans-serif" fill="#FFF7DF">Markov’s Blackboard</text>
+    <rect x="20" y="94" width="31" height="13" rx="3" fill="#F4CC8F"/>
+    <rect x="54" y="94" width="31" height="13" rx="3" fill="#F59A72"/>
+    <rect x="88" y="94" width="31" height="13" rx="3" fill="#94C9B9"/>
+    <rect x="122" y="94" width="31" height="13" rx="3" fill="#E67E5D"/>
+    <rect x="156" y="94" width="31" height="13" rx="3" fill="#F8E5BD"/>
+  </g>
+  <g transform="translate(224 0)">
+    <rect width="208" height="128" rx="14" fill="#F5F0EB"/>
+    <g transform="translate(16 13) scale(.15)" color="#2C2C2C">
+      <path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#1A5C8B" stroke="none" cx="192.347" cy="63.653" r="22"/>
+    </g>
+    <text x="20" y="78" font-size="15" font-weight="600" font-family="system-ui, sans-serif" fill="#2C2C2C">Warm</text>
+    <rect x="20" y="94" width="31" height="13" rx="3" fill="#8B1A1A"/>
+    <rect x="54" y="94" width="31" height="13" rx="3" fill="#1A5C8B"/>
+    <rect x="88" y="94" width="31" height="13" rx="3" fill="#1565C0"/>
+    <rect x="122" y="94" width="31" height="13" rx="3" fill="#C41230"/>
+    <rect x="156" y="94" width="31" height="13" rx="3" fill="#E65100"/>
+  </g>
+  <g transform="translate(448 0)">
+    <rect width="208" height="128" rx="14" fill="#F7F4D5"/>
+    <g transform="translate(16 13) scale(.15)" color="#0A3323">
+      <path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#768A4F" stroke="none" cx="192.347" cy="63.653" r="22"/>
+    </g>
+    <text x="20" y="78" font-size="15" font-weight="600" font-family="system-ui, sans-serif" fill="#0A3323">Monet</text>
+    <rect x="20" y="94" width="31" height="13" rx="3" fill="#105666"/>
+    <rect x="54" y="94" width="31" height="13" rx="3" fill="#768A4F"/>
+    <rect x="88" y="94" width="31" height="13" rx="3" fill="#AB7A71"/>
+    <rect x="122" y="94" width="31" height="13" rx="3" fill="#635A4E"/>
+    <rect x="156" y="94" width="31" height="13" rx="3" fill="#0A3323"/>
+  </g>
+  <g transform="translate(672 0)">
+    <rect width="208" height="128" rx="14" fill="#EFF6FF"/>
+    <g transform="translate(16 13) scale(.15)" color="#1E293B">
+      <path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#2563EB" stroke="none" cx="192.347" cy="63.653" r="22"/>
+    </g>
+    <text x="20" y="78" font-size="15" font-weight="600" font-family="system-ui, sans-serif" fill="#1E293B">OUC Default</text>
+    <rect x="20" y="94" width="31" height="13" rx="3" fill="#1E3A8A"/>
+    <rect x="54" y="94" width="31" height="13" rx="3" fill="#2563EB"/>
+    <rect x="88" y="94" width="31" height="13" rx="3" fill="#4D85CA"/>
+    <rect x="122" y="94" width="31" height="13" rx="3" fill="#818B95"/>
+    <rect x="156" y="94" width="31" height="13" rx="3" fill="#1E293B"/>
+  </g>
+</svg>

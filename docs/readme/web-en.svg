@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="46" viewBox="0 0 152 46">
+  <title>Open web app</title>
+  <defs>
+    <linearGradient id="fill" x2="0" y2="1">
+      <stop stop-color="#214a48"/>
+      <stop offset="1" stop-color="#103536"/>
+    </linearGradient>
+  </defs>
+  <rect x=".5" y=".5" width="151" height="45" rx="22.5" fill="url(#fill)" stroke="#52837a"/>
+  <g transform="translate(12 13) scale(.82)" fill="none" stroke="#fff7df" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
+    <rect x="2.5" y="3.5" width="19" height="17" rx="3"/><path d="M3 9h18M6 6.4h.2M9 6.4h.2"/>
+  </g>
+  <text x="38" y="28.5" font-family="system-ui, sans-serif" font-weight="600" font-size="14" fill="#fff7df">Open web app</text>
+</svg>
