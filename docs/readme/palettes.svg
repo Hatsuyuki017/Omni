@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="912" height="404" viewBox="0 0 912 404">
+<title>Omni · 11 Deluxe</title>
+<g transform="translate(0 0)">
+ <rect width="296" height="92" rx="13" fill="#163839" stroke="#888888" stroke-opacity=".24"/>
+ <g transform="translate(15 12) scale(.125)" color="#fff7df"><path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#ed966f" stroke="none" cx="192.347" cy="63.653" r="22"/></g>
+ <text x="54" y="35" font-size="18" font-weight="600" font-family="system-ui,sans-serif" fill="#fff7df">11 套配色</text>
+ <text x="22" y="72" font-size="16" letter-spacing="5" font-family="monospace" fill="#f4cc8f">OMNI · DELUXE</text>
+</g>
+<g transform="translate(308 0)">
+ <rect width="296" height="92" rx="13" fill="#103536" stroke="#888888" stroke-opacity=".24"/>
+ <g transform="translate(15 12) scale(.125)" color="#FFF7DF"><path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#F59A72" stroke="none" cx="192.347" cy="63.653" r="22"/></g>
+ <text x="54" y="35" font-size="18" font-weight="600" font-family="system-ui,sans-serif" fill="#FFF7DF">马尔可夫的黑板</text>
+ <rect x="20" y="57" width="48" height="16" rx="3" fill="#F4CC8F" stroke="#888888" stroke-opacity=".25"/><rect x="72" y="57" width="48" height="16" rx="3" fill="#F59A72" stroke="#888888" stroke-opacity=".25"/><rect x="124" y="57" width="48" height="16" rx="3" fill="#94C9B9" stroke="#888888" stroke-opacity=".25"/><rect x="176" y="57" width="48" height="16" rx="3" fill="#E67E5D" stroke="#888888" stroke-opacity=".25"/><rect x="228" y="57" width="48" height="16" rx="3" fill="#F8E5BD" stroke="#888888" stroke-opacity=".25"/>
+</g>
+<g transform="translate(616 0)">
+ <rect width="296" height="92" rx="13" fill="#0D0D10" stroke="#888888" stroke-opacity=".24"/>
+ <g transform="translate(15 12) scale(.125)" color="#F2F2F0"><path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#F0473E" stroke="none" cx="192.347" cy="63.653" r="22"/></g>
+ <text x="54" y="35" font-size="18" font-weight="600" font-family="system-ui,sans-serif" fill="#F2F2F0">月之暗面</text>
+ <rect x="20" y="57" width="48" height="16" rx="3" fill="#4DA6F5" stroke="#888888" stroke-opacity=".25"/><rect x="72" y="57" width="48" height="16" rx="3" fill="#F0473E" stroke="#888888" stroke-opacity=".25"/><rect x="124" y="57" width="48" height="16" rx="3" fill="#F2C230" stroke="#888888" stroke-opacity=".25"/><rect x="176" y="57" width="48" height="16" rx="3" fill="#4CB86B" stroke="#888888" stroke-opacity=".25"/><rect x="228" y="57" width="48" height="16" rx="3" fill="#A774E0" stroke="#888888" stroke-opacity=".25"/>
+</g>
+<g transform="translate(0 104)">
+ <rect width="296" height="92" rx="13" fill="#16B8F3" stroke="#888888" stroke-opacity=".24"/>
+ <g transform="translate(15 12) scale(.125)" color="#0B0B0C"><path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#16B8F3" stroke="none" cx="192.347" cy="63.653" r="22"/></g>
+ <text x="54" y="35" font-size="18" font-weight="600" font-family="system-ui,sans-serif" fill="#0B0B0C">齐马蓝</text>
+ <rect x="20" y="57" width="48" height="16" rx="3" fill="#D8262C" stroke="#888888" stroke-opacity=".25"/><rect x="72" y="57" width="48" height="16" rx="3" fill="#16B8F3" stroke="#888888" stroke-opacity=".25"/><rect x="124" y="57" width="48" height="16" rx="3" fill="#0B0B0C" stroke="#888888" stroke-opacity=".25"/><rect x="176" y="57" width="48" height="16" rx="3" fill="#868C92" stroke="#888888" stroke-opacity=".25"/><rect x="228" y="57" width="48" height="16" rx="3" fill="#4A5056" stroke="#888888" stroke-opacity=".25"/>
+</g>
+<g transform="translate(308 104)">
+ <rect width="296" height="92" rx="13" fill="#090A0B" stroke="#888888" stroke-opacity=".24"/>
+ <g transform="translate(15 12) scale(.125)" color="#F3F0E9"><path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#FF5960" stroke="none" cx="192.347" cy="63.653" r="22"/></g>
+ <text x="54" y="35" font-size="18" font-weight="600" font-family="system-ui,sans-serif" fill="#F3F0E9">Guns N' Roses</text>
+ <rect x="20" y="57" width="48" height="16" rx="3" fill="#F6C955" stroke="#888888" stroke-opacity=".25"/><rect x="72" y="57" width="48" height="16" rx="3" fill="#FF5960" stroke="#888888" stroke-opacity=".25"/><rect x="124" y="57" width="48" height="16" rx="3" fill="#73C66B" stroke="#888888" stroke-opacity=".25"/><rect x="176" y="57" width="48" height="16" rx="3" fill="#91A2AF" stroke="#888888" stroke-opacity=".25"/><rect x="228" y="57" width="48" height="16" rx="3" fill="#CCD3D7" stroke="#888888" stroke-opacity=".25"/>
+</g>
+<g transform="translate(616 104)">
+ <rect width="296" height="92" rx="13" fill="#0A0A0A" stroke="#888888" stroke-opacity=".24"/>
+ <g transform="translate(15 12) scale(.125)" color="#EDEDED"><path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#BDBDBD" stroke="none" cx="192.347" cy="63.653" r="22"/></g>
+ <text x="54" y="35" font-size="18" font-weight="600" font-family="system-ui,sans-serif" fill="#EDEDED">未知的快乐</text>
+ <rect x="20" y="57" width="48" height="16" rx="3" fill="#FFFFFF" stroke="#888888" stroke-opacity=".25"/><rect x="72" y="57" width="48" height="16" rx="3" fill="#BDBDBD" stroke="#888888" stroke-opacity=".25"/><rect x="124" y="57" width="48" height="16" rx="3" fill="#8F8F8F" stroke="#888888" stroke-opacity=".25"/><rect x="176" y="57" width="48" height="16" rx="3" fill="#D9D9D9" stroke="#888888" stroke-opacity=".25"/><rect x="228" y="57" width="48" height="16" rx="3" fill="#A6A6A6" stroke="#888888" stroke-opacity=".25"/>
+</g>
+<g transform="translate(0 208)">
+ <rect width="296" height="92" rx="13" fill="#E1FF08" stroke="#888888" stroke-opacity=".24"/>
+ <g transform="translate(15 12) scale(.125)" color="#0E081C"><path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#CD1423" stroke="none" cx="192.347" cy="63.653" r="22"/></g>
+ <text x="54" y="35" font-size="18" font-weight="600" font-family="system-ui,sans-serif" fill="#0E081C">赛博朋克：边缘行者</text>
+ <rect x="20" y="57" width="48" height="16" rx="3" fill="#0F2062" stroke="#888888" stroke-opacity=".25"/><rect x="72" y="57" width="48" height="16" rx="3" fill="#CD1423" stroke="#888888" stroke-opacity=".25"/><rect x="124" y="57" width="48" height="16" rx="3" fill="#EE1278" stroke="#888888" stroke-opacity=".25"/><rect x="176" y="57" width="48" height="16" rx="3" fill="#069D42" stroke="#888888" stroke-opacity=".25"/><rect x="228" y="57" width="48" height="16" rx="3" fill="#0E081C" stroke="#888888" stroke-opacity=".25"/>
+</g>
+<g transform="translate(308 208)">
+ <rect width="296" height="92" rx="13" fill="#EDEBE4" stroke="#888888" stroke-opacity=".24"/>
+ <g transform="translate(15 12) scale(.125)" color="#291518"><path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#2A2A2A" stroke="none" cx="192.347" cy="63.653" r="22"/></g>
+ <text x="54" y="35" font-size="18" font-weight="600" font-family="system-ui,sans-serif" fill="#291518">对马岛之魂</text>
+ <rect x="20" y="57" width="48" height="16" rx="3" fill="#B8242B" stroke="#888888" stroke-opacity=".25"/><rect x="72" y="57" width="48" height="16" rx="3" fill="#2A2A2A" stroke="#888888" stroke-opacity=".25"/><rect x="124" y="57" width="48" height="16" rx="3" fill="#8A8C6A" stroke="#888888" stroke-opacity=".25"/><rect x="176" y="57" width="48" height="16" rx="3" fill="#A87F24" stroke="#888888" stroke-opacity=".25"/><rect x="228" y="57" width="48" height="16" rx="3" fill="#746666" stroke="#888888" stroke-opacity=".25"/>
+</g>
+<g transform="translate(616 208)">
+ <rect width="296" height="92" rx="13" fill="#EDE9DE" stroke="#888888" stroke-opacity=".24"/>
+ <g transform="translate(15 12) scale(.125)" color="#1D1923"><path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#1A4E84" stroke="none" cx="192.347" cy="63.653" r="22"/></g>
+ <text x="54" y="35" font-size="18" font-weight="600" font-family="system-ui,sans-serif" fill="#1D1923">神奈川</text>
+ <rect x="20" y="57" width="48" height="16" rx="3" fill="#0D264C" stroke="#888888" stroke-opacity=".25"/><rect x="72" y="57" width="48" height="16" rx="3" fill="#1A4E84" stroke="#888888" stroke-opacity=".25"/><rect x="124" y="57" width="48" height="16" rx="3" fill="#6E8799" stroke="#888888" stroke-opacity=".25"/><rect x="176" y="57" width="48" height="16" rx="3" fill="#7A858D" stroke="#888888" stroke-opacity=".25"/><rect x="228" y="57" width="48" height="16" rx="3" fill="#1D1923" stroke="#888888" stroke-opacity=".25"/>
+</g>
+<g transform="translate(0 312)">
+ <rect width="296" height="92" rx="13" fill="#E1EBF2" stroke="#888888" stroke-opacity=".24"/>
+ <g transform="translate(15 12) scale(.125)" color="#12171F"><path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#426B8A" stroke="none" cx="192.347" cy="63.653" r="22"/></g>
+ <text x="54" y="35" font-size="18" font-weight="600" font-family="system-ui,sans-serif" fill="#12171F">进击的巨人</text>
+ <rect x="20" y="57" width="48" height="16" rx="3" fill="#12395E" stroke="#888888" stroke-opacity=".25"/><rect x="72" y="57" width="48" height="16" rx="3" fill="#426B8A" stroke="#888888" stroke-opacity=".25"/><rect x="124" y="57" width="48" height="16" rx="3" fill="#43654E" stroke="#888888" stroke-opacity=".25"/><rect x="176" y="57" width="48" height="16" rx="3" fill="#806341" stroke="#888888" stroke-opacity=".25"/><rect x="228" y="57" width="48" height="16" rx="3" fill="#61686F" stroke="#888888" stroke-opacity=".25"/>
+</g>
+<g transform="translate(308 312)">
+ <rect width="296" height="92" rx="13" fill="#F1E3CF" stroke="#888888" stroke-opacity=".24"/>
+ <g transform="translate(15 12) scale(.125)" color="#2A1518"><path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#1E1E22" stroke="none" cx="192.347" cy="63.653" r="22"/></g>
+ <text x="54" y="35" font-size="18" font-weight="600" font-family="system-ui,sans-serif" fill="#2A1518">灌篮高手</text>
+ <rect x="20" y="57" width="48" height="16" rx="3" fill="#C0262D" stroke="#888888" stroke-opacity=".25"/><rect x="72" y="57" width="48" height="16" rx="3" fill="#1E1E22" stroke="#888888" stroke-opacity=".25"/><rect x="124" y="57" width="48" height="16" rx="3" fill="#B57C34" stroke="#888888" stroke-opacity=".25"/><rect x="176" y="57" width="48" height="16" rx="3" fill="#2F5FA8" stroke="#888888" stroke-opacity=".25"/><rect x="228" y="57" width="48" height="16" rx="3" fill="#76635E" stroke="#888888" stroke-opacity=".25"/>
+</g>
+<g transform="translate(616 312)">
+ <rect width="296" height="92" rx="13" fill="#F3E9E4" stroke="#888888" stroke-opacity=".24"/>
+ <g transform="translate(15 12) scale(.125)" color="#1D1A24"><path fill="currentColor" stroke="none" d="M156.115 29.951A102 102 0 1 0 226.049 99.885L199.133 107.603A74 74 0 1 1 148.397 56.867Z"/>
+      <circle fill="#2757A6" stroke="none" cx="192.347" cy="63.653" r="22"/></g>
+ <text x="54" y="35" font-size="18" font-weight="600" font-family="system-ui,sans-serif" fill="#1D1A24">阿拉丁·塞恩</text>
+ <rect x="20" y="57" width="48" height="16" rx="3" fill="#D12B3A" stroke="#888888" stroke-opacity=".25"/><rect x="72" y="57" width="48" height="16" rx="3" fill="#2757A6" stroke="#888888" stroke-opacity=".25"/><rect x="124" y="57" width="48" height="16" rx="3" fill="#D45F24" stroke="#888888" stroke-opacity=".25"/><rect x="176" y="57" width="48" height="16" rx="3" fill="#B8607C" stroke="#888888" stroke-opacity=".25"/><rect x="228" y="57" width="48" height="16" rx="3" fill="#7C838E" stroke="#888888" stroke-opacity=".25"/>
+</g>
+</svg>

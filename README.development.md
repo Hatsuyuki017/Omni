@@ -63,7 +63,7 @@ python3 tools/sync.py --notes
 | [学习记录](http://127.0.0.1:4173/#/learning) | [Blog](http://127.0.0.1:4173/#/learning/blog) 支持 Markdown、公式预览、草稿自动保存、单篇导出及整库备份。[会议记录](http://127.0.0.1:4173/#/learning/conference) 从 [NeurIPS 2026](https://github.com/Hatsuyuki017/NeurIPS26) 私有副本读取中英文笔记和参会手册。 |
 | [科研](http://127.0.0.1:4173/#/research) | 文献库、PDF 阅读与标注、阅读笔记、Markdown 文档、手写、Goodnotes 批注版和 Jupyter Notebook，按文献互相关联。 |
 | [练习](http://127.0.0.1:4173/#/practice) | [Quizzz](https://github.com/Hatsuyuki017/Quizzz) 题库、公式和图形、自动保存草稿、统一交卷、错题集、笔记、统计、模板及备份。 |
-| [自定义](http://127.0.0.1:4173/#/customize) | [配色](http://127.0.0.1:4173/#/palette) 提供包括「马尔可夫的黑板」在内的 242 套配色和预览。[字体](http://127.0.0.1:4173/#/fonts) 提供简体中文和 English 各四套组合。日历、题库、Blog、会议笔记和手册均跟随 Omni，同一账户的其他窗口也会更新。 |
+| [自定义](http://127.0.0.1:4173/#/customize) | [配色](http://127.0.0.1:4173/#/palette) 在正式网页版提供 11 套 Deluxe 配色，开发和测试环境保留全部 242 套。[字体](http://127.0.0.1:4173/#/fonts) 提供简体中文和 English 各四套组合。日历、题库、Blog、会议笔记和手册均跟随 Omni，同一账户的其他窗口也会更新。 |
 | [我的账户](http://127.0.0.1:4173/#/account) | 设置密码、登录、退出、添加本机成员，管理[个人主页](http://127.0.0.1:4173/#/profile)链接及个人 Outlook。保存链接后，可从导航上方的「个人主页」直接打开。 |
 
 手机上横向滑动选项卡。网页字体按所选方案从 Google Fonts 加载，离线时使用本机候选字体。KaTeX、题库和题图随站点提供。
