@@ -280,9 +280,9 @@ Use the meeting topic as the title. Record the decision and who will follow up.
 
 ### Make Omni your own
 
-Switch from Markov’s Blackboard to Warm to see the window and sidebar change together. Choose fonts separately for each language.
+Choose from **11 Deluxe palettes** in the [web workspace](https://omnii.dev/omni/#palette). Try **Zima Blue** for a bright sidebar, or switch back to **Markov’s Blackboard** for a dark background. You can set fonts separately for each language.
 
-<a href="docs/demos/en/palette.webp"><img width="100%" src="docs/readme/palettes.svg" alt="Four Omni palettes. Open the colour walkthrough." /></a>
+<a href="docs/demos/en/palette.webp"><img width="100%" src="docs/readme/palettes-en.svg" alt="All 11 Deluxe palettes, from Markov’s Blackboard to Aladdin Sane. Open the colour walkthrough." /></a>
 
 <details>
 <summary><strong>Palettes, fonts, sign-in, profile, Outlook and offline backups</strong> · 6 demos</summary>
@@ -291,7 +291,7 @@ Switch from Markov’s Blackboard to Warm to see the window and sidebar change t
 
 Select a colour card to change the window and sidebar icons. The menu bar icon stays monochrome.
 
-<a href="docs/demos/en/palette.webp"><img width="100%" src="docs/demos/en/palette.webp" alt="Browse the palette library → Choose Warm → Check the result in Overview" /></a>
+<a href="docs/demos/en/palette.webp"><img width="100%" src="docs/demos/en/palette.webp" alt="Browse all 11 Deluxe palettes → Choose Zima Blue → Check the result in Overview" /></a>
 
 #### Fonts and language
 

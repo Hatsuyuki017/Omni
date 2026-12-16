@@ -295,9 +295,9 @@ omni run --project Demo --name Baseline -- python train.py
 
 ### 换一套喜欢的配色
 
-从「马尔可夫的黑板」切换到「暖纸」，窗口和侧栏图标会一起换色。你也可以分别设置中英文字体。
+[网页版](https://omnii.dev/omni/#palette)提供 **11 套 Deluxe 配色**。试试「齐马蓝」的亮蓝侧栏，或切回「马尔可夫的黑板」的深绿背景。中英文字体可以分别设置。
 
-<a href="docs/demos/palette.webp"><img width="100%" src="docs/readme/palettes.svg" alt="马尔可夫的黑板、暖纸、莫奈和海大蓝四套配色。点击查看换色演示。" /></a>
+<a href="docs/demos/palette.webp"><img width="100%" src="docs/readme/palettes.svg" alt="全部 11 套 Deluxe 配色，从马尔可夫的黑板到阿拉丁·塞恩。点击查看换色演示。" /></a>
 
 <details>
 <summary><strong>配色、字体、登录与同步、个人主页、Outlook 和离线备份</strong> · 6 段演示</summary>
@@ -306,7 +306,7 @@ omni run --project Demo --name Baseline -- python train.py
 
 打开「配色」点选色卡。菜单栏始终保留单色圆环与圆点，窗口和侧栏图标会随配色变化。
 
-<a href="docs/demos/palette.webp"><img width="100%" src="docs/demos/palette.webp" alt="浏览配色库 → 选择新配色 → 回到总览检查效果" /></a>
+<a href="docs/demos/palette.webp"><img width="100%" src="docs/demos/palette.webp" alt="浏览 11 套 Deluxe 配色 → 选择齐马蓝 → 回到总览检查效果" /></a>
 
 #### 字体与语言
 
