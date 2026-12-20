@@ -350,7 +350,7 @@ omni run --project Demo --name Baseline -- python train.py
 | [网页版](https://omnii.dev/omni/) | 在浏览器中打开，可用 Quiz 账号登录。 |
 | [实验 Agent](docs/Experiments.md) | 只需在运行实验的设备上配置。 |
 
-**Omni for Mac 1.3.1**　[下载 DMG](https://github.com/Hatsuyuki017/Omni/releases/download/v1.3.1/Omni-macOS-universal.dmg) · [下载 ZIP](https://github.com/Hatsuyuki017/Omni/releases/download/v1.3.1/Omni-macOS-universal.zip) · [SHA-256 校验文件](https://github.com/Hatsuyuki017/Omni/releases/download/v1.3.1/SHA256SUMS.txt)
+**Omni for Mac 1.4.0**　[下载 DMG](https://github.com/Hatsuyuki017/Omni/releases/download/v1.4.0/Omni-macOS-universal.dmg) · [下载 ZIP](https://github.com/Hatsuyuki017/Omni/releases/download/v1.4.0/Omni-macOS-universal.zip) · [SHA-256 校验文件](https://github.com/Hatsuyuki017/Omni/releases/download/v1.4.0/SHA256SUMS.txt)
 
 > **安装前请核对来源和校验值。** 两个包内容相同，任选一个。此版本使用临时签名，尚未取得 Apple 公证。若校验不符、文件损坏或系统提示恶意软件，请停止安装，保留系统安全防护。[完整安装指南](https://omnii.dev/download#install) · [Apple 安全说明](https://support.apple.com/zh-cn/102445)
 
@@ -361,7 +361,7 @@ omni run --project Demo --name Baseline -- python train.py
 2. **安装。** 打开 DMG 或解压 ZIP，将 Omni.app 拖入「应用程序」，从那里双击打开。能正常启动就可以开始使用。
 3. **首次打开被拦截时。** 仅当提示无法验证开发者或 Apple 无法验证是否含恶意软件，且已核对来源并信任此版本时，关闭提示。在「系统设置 → 隐私与安全性」底部找到 Omni，点「仍要打开」，验证身份并确认「打开」。按钮通常在尝试打开后一小时内可见。
 
-从旧版升级前请先备份并退出 Omni 和 Omni Today。[升级说明](https://github.com/Hatsuyuki017/Omni/releases/tag/v1.3.1) · [1.3.0 安装与校验](https://github.com/Hatsuyuki017/Omni/releases/tag/v1.3.0)
+从旧版升级前请先备份并退出 Omni 和 Omni Today。[升级说明](https://github.com/Hatsuyuki017/Omni/releases/tag/v1.4.0) · [1.3.0 安装与校验](https://github.com/Hatsuyuki017/Omni/releases/tag/v1.3.0)
 
 </details>
 
