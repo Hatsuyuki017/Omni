@@ -331,9 +331,9 @@ Press **⌘,** to export practice records. For the entire offline workspace, use
 
 [Open the web app](https://omnii.dev/omni/) to try Omni in your browser. Sign in with your Omni or Quiz account to keep calendar entries and articles beyond the current guest session.
 
-**Omni for Mac 1.3.1** runs on macOS 13 or later, on Apple silicon and Intel. Both packages include the app and the Today panel.
+**Omni for Mac 1.4.0** runs on macOS 13 or later, on Apple silicon and Intel. Both packages include the app and the Today panel.
 
-[Download DMG](https://github.com/Hatsuyuki017/Omni/releases/download/v1.3.1/Omni-macOS-universal.dmg) · [Download ZIP](https://github.com/Hatsuyuki017/Omni/releases/download/v1.3.1/Omni-macOS-universal.zip) · [SHA-256 checksums](https://github.com/Hatsuyuki017/Omni/releases/download/v1.3.1/SHA256SUMS.txt)
+[Download DMG](https://github.com/Hatsuyuki017/Omni/releases/download/v1.4.0/Omni-macOS-universal.dmg) · [Download ZIP](https://github.com/Hatsuyuki017/Omni/releases/download/v1.4.0/Omni-macOS-universal.zip) · [SHA-256 checksums](https://github.com/Hatsuyuki017/Omni/releases/download/v1.4.0/SHA256SUMS.txt)
 
 > **Check the source and checksum before installing.** This release is ad hoc signed and has not been notarized by Apple. Stop if the checksum differs, the file is damaged or macOS detects malware. Keep system protections enabled. [Installation guide in Chinese](https://omnii.dev/download#install) · [Apple’s guidance](https://support.apple.com/en-us/102445)
 
@@ -342,7 +342,7 @@ Press **⌘,** to export practice records. For the entire offline workspace, use
 
 1. Download one package and the checksum file. In your download folder, run `shasum -a 256 Omni-macOS-universal.dmg` (use `.zip` for the ZIP). Compare the entire result with the matching entry in `SHA256SUMS.txt`.
 2. If upgrading, back up your data and quit Omni and Omni Today first. Open the DMG or unpack the ZIP. Drag Omni.app into Applications and open it there.
-3. If macOS blocks the first launch, review [Apple’s guidance](https://support.apple.com/en-us/102445) and the [release notes](https://github.com/Hatsuyuki017/Omni/releases/tag/v1.3.1) before proceeding.
+3. If macOS blocks the first launch, review [Apple’s guidance](https://support.apple.com/en-us/102445) and the [release notes](https://github.com/Hatsuyuki017/Omni/releases/tag/v1.4.0) before proceeding.
 
 </details>
 
