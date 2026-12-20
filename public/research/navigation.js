@@ -10,6 +10,7 @@ export function createResearchNavigation(t, experimentsHref) {
   function build() {
     const nav = document.createElement('nav');
     nav.className = 'rs-subnav';
+    nav.dataset.scope = 'research';  // the host's practice handlers ignore it (P0-2)
     nav.setAttribute('aria-label', t('科研', 'Research'));
     nav.innerHTML = `
       <span class="rs-subnav__title">${t('科研', 'Research')}</span>

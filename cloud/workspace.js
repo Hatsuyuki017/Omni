@@ -125,7 +125,9 @@
       if (generation!==ticket || !root.isConnected || uid!==identity()?.uid) return;
       window.omniUser={id:uid};
       researchModule=mod;
-      await mod.research(paths());
+      // Route segments are decoded exactly once here, as the local Omni shell does; the research
+      // views (for example the search route) receive plain text and encode it again for requests.
+      await mod.research(paths().map(part => { try { return decodeURIComponent(part); } catch { return ''; } }));
     } catch {
       if (root.isConnected) root.textContent=tr('此服务器未启用科研资料库。','Research library unavailable on this server.');
     }

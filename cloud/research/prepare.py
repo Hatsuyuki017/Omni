@@ -29,7 +29,7 @@ def build(target):
     kernel.mkdir(exist_ok=True)
     for name in ['omni_metadata.py','omni_db.py','omni_research.py']:
         shutil.copyfile(ROOT / name, target / name)
-    for name in ['service.mjs','research_backend.py','runtime.py','runtime.json']:
+    for name in ['service.mjs','research_backend.py','research_limits.py','runtime.py','runtime.json']:
         shutil.copyfile(HERE / name, target / name)
     for name in MODULES:
         shutil.copyfile(UI / (name+'.js'), files / (name+'.js'))
@@ -45,14 +45,13 @@ def build(target):
         dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(file,dest)
     edit(files/'api.js', [("'api/research/","'/api/research/"),
-        ("sha + (name ? '?name='", "sha + '?account=' + uid() + (name ? '&name='")])
+        ("sha + (name ? '?name='", "sha + '?account=' + uid() + (name ? '&name='"),
+        ("'/api/research/export?' + query", "'/api/research/export?account=' + uid() + (query ? '&' + query : '')")])
     edit(files/'markdown.js', [("'api/research/files/' + sha", "'/api/research/files/' + sha + '?account=' + window.omniUser.id")])
     edit(files/'manage.js', [
-        ('href="api/research/export"', 'href="/api/research/export?account=${R.uid()}"'),
         ('资料只保存在这台 Mac，本机私人文件不会自动上传。','备份包含当前账号的科研资料，请妥善保管下载的文件。'),
         ('Data stays on this Mac; nothing private is uploaded automatically.', 'Keep a secure copy of your downloaded archive.')])
     edit(files/'library.js', [
-        ('href="api/research/export?id=', 'href="/api/research/export?account=${R.uid()}&id='),
         ('科研资料保存在本机 Omni 数据库与 ~/Library/Application Support/Omni/research/，不会自动上传到云端。',
          '科研资料保存在当前云端账号下。本机资料需主动导入。单个文件上限 16 MiB，附件总额 32 MiB。'),
         ('Research data is stored in the local Omni database and ~/Library/Application Support/Omni/research/. Nothing is uploaded to the cloud automatically.',

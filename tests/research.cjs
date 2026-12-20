@@ -225,6 +225,9 @@ test('BibTeX, search, Markdown, handwriting pages, notebook interrupt and backup
   let chooser = page.waitForEvent('filechooser');
   await page.locator('[data-act=bib-in]').click();
   await (await chooser).setFiles(bib);
+  // Same DOI as the imported PDF: the review dialog asks first (default: merge into the existing paper).
+  await page.locator("dialog.rs-sheet .rs-dup input[value=merge]").check();
+  await page.locator("dialog.rs-sheet button[value=ok]").click();
   await page.locator('.rs-row').nth(1).waitFor();
   assert.equal(await page.locator('.rs-row').count(), 2);
   assert.match(await page.locator('.rs-list').innerText(), /J\. Test/);
@@ -326,7 +329,7 @@ test('BibTeX, search, Markdown, handwriting pages, notebook interrupt and backup
   // The full backup is a zip with the manifest and the PDF.
   await page.goto(base + '#/research/manage');
   const backup = page.waitForEvent('download');
-  await page.locator('a[href="api/research/export"]').click();
+  await page.locator('.panel [data-act=backup]').click();
   const zip = readFileSync(await (await backup).path());
   assert.equal(zip.subarray(0, 2).toString(), 'PK');
   assert.ok(zip.includes(Buffer.from('manifest.json')));

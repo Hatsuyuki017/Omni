@@ -42,10 +42,10 @@
 ### 5. Goodnotes 编辑
 
 - [ ] 从文献页将 PDF 送到 Goodnotes，使用手写笔、高亮和橡皮擦批注。再次进入 Goodnotes 时能继续修改同一份笔记的笔迹。
-  Omni 侧已完成：发送原文（iPad 共享面板或 Mac 下载）、保存 Goodnotes 链接和 `.goodnotes` 备份。在 Goodnotes 中续写需在 iPad 上人工验证后勾选。
+  Omni 侧已完成：发送原文（iPad 共享面板或 Mac 下载）、保存 Goodnotes 链接和 `.goodnotes` 备份，以及导出带标准 PDF 批注（Highlight、Ink）的批注版（2026-12-14）。在 Goodnotes 中续写，以及 Apple Pencil 压感和防误触，都需要在 iPad 上人工验证后才能勾选：等待外部条件（实机）。
 - [x] 将 Goodnotes 导出的批注版 PDF 归入原文献，标明版本和时间，可在 Omni 中对照原文查看，保留未批注的原件。
 - [ ] 单独验证能否在 Omni 内直接编辑并保存 `.goodnotes` 文件。用已有手写样本测试移动、擦除和新增笔迹，保存后在 Goodnotes 中复开核对。
-  结论：不可行。`.goodnotes` 为未公开的原生格式，官方说明只能在 Goodnotes 中打开。Omni 可保存、下载 `.goodnotes` 文件并提取其中的 PDF 和图片，笔迹编辑在 Omni 自己的手写图层中完成。
+  结论：当前不支持。`.goodnotes` 是未公开的原生格式，官方说明只能在 Goodnotes 中打开；2026-12-14 复查时也没有公开的 API 或 SDK。Omni 可保存、下载 `.goodnotes` 文件并提取其中的 PDF 和图片，笔迹编辑在 Omni 自己的手写图层中完成。
 
 **验收边界**　[Goodnotes 官方导出说明](https://support.goodnotes.com/hc/en-us/articles/7353742824975-Export-documents-or-pages)区分了原生文档和 PDF，原生文档只能在 Goodnotes 中打开。建议先支持在 Goodnotes 中续写并回传批注版。仅能预览 PDF 时，原生编辑一项保持未完成。
 
@@ -64,3 +64,8 @@
 - [x] 标明资料保存在本机还是云端。本机私有文件仅在用户主动选择后上传。按[现有账户与容量限制](Shared-Account.md)单独规划大文件存储，上传失败时保留原件并允许重试。
   本机版与云端版各自保存资料。手动迁移及云端加密存储与容量限制见[架构](Research-Architecture.md#云端兼容)。
 - [x] 支持按文献备份和恢复。恢复后可打开原文、笔记、批注和实验，页码引用与关联关系仍然有效。
+
+## 2026-12-14 缺陷修复
+
+正式版验收发现的 9 项缺陷，以及存储、手写、Notebook 稳定性 3 项扩展，修复记录见 [Research-Fix-Plan](Research-Fix-Plan.md)，复验结果见 [Research-Acceptance-Latest](Research-Acceptance-Latest.md)。以上勾选项的本机与云端集成验证已通过，正式版需等发布授权后在线复验。
+
